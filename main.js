@@ -158,6 +158,13 @@ const normalGames = [
 // via <iframe> instead of any in-repo game code.
 const webGames = [
   {
+    id: "firebox-chess",
+    title: "FireBox Chess",
+    description: "Play the AI with a coach, or play friends online with spectators and chat.",
+    thumbnail: "Asset/firebox_chess_Thumbnail.png",
+    url: "chess/index.html",
+  },
+  {
     id: "sovereign-chess",
     title: "Sovereign Chess",
     description: "A polished 2D chess arena with five AI bot personalities, tutorials, and an endgame trainer.",
@@ -528,7 +535,7 @@ function playWebGame(id) {
       src="${webGame.url}"
       title="${escapeHtml(webGame.title)}"
       style="width:100%;max-width:1100px;flex:1;min-height:0;border:1px solid #334155;border-radius:12px;background:#0f172a;"
-      allow="fullscreen"
+      allow="fullscreen; clipboard-write"
     ></iframe>
   `;
 }
