@@ -98,3 +98,15 @@ exception when duplicate_object then null; end $$;
 
 create extension if not exists pg_cron;
 select cron.schedule('chess-sweep', '* * * * *', 'select public.chess_sweep()');
+
+-- Open challenges: listed only while the challenger is on the waiting screen.
+alter table public.chess_games add column if not exists open boolean not null default false;
+
+create or replace function public.chess_open_challenges()
+returns table (code text, creator uuid, username text, points int, creator_color text)
+language sql stable set search_path = '' as $$
+  select g.code, g.creator, p.username, p.points, case when g.white = g.creator then 'w' else 'b' end
+  from public.chess_games g join public.chess_players p on p.user_id = g.creator
+  where g.status = 'waiting' and g.open and g.creator_seen > now() - interval '12 seconds'
+  order by g.created_at limit 30
+$$;

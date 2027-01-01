@@ -4,7 +4,7 @@ import { installGradients, pieceSvg } from "./pieces.js";
 import { sound, playMoveSound, playEndSound, playChatSound } from "./sound.js";
 import { GRADES, review, reasons, openingTip, openingName, san, uci } from "./coach.js";
 import { startSession, endSession } from "./sessions.js";
-import { showRanked, stopRanked } from "./ranked.js?v=1";
+import { showRanked, stopRanked, watchChallenges } from "./ranked.js?v=2";
 import { Room, newCode, cleanCode, watchLobby, buildGame, outcome, CLAIM_AFTER } from "./online.js";
 
 const BOTS = [
@@ -22,6 +22,7 @@ const store = (k, v) => (v === undefined ? localStorage.getItem("fireBox.chess."
 const view = document.getElementById("view");
 let session = null; // the game on screen
 let leaveLobby = null;
+let leaveChallenges = null;
 let setup = { bot: store("bot") || "rook", color: "w", coach: store("coach") !== "off" };
 
 // ---------------- Engine workers ----------------
@@ -52,6 +53,8 @@ function toast(text) {
 
 // ---------------- Home ----------------
 function leave() {
+  leaveChallenges?.();
+  leaveChallenges = null;
   stopRanked();
   endSession();
   session?.room?.close();
@@ -72,6 +75,8 @@ function home(message = "") {
     ${saved() ? `<section class="card resume"><span>You have an unfinished game.</span><button type="button" class="primary" data-act="resume">Resume game</button></section>` : ""}
     <section class="card ranked-cta"><div><h2>🏆 Ranked chess</h2><p class="muted">60 seconds a move. Earn points and climb the global ranking.</p></div>
       <button type="button" class="primary" data-act="ranked">Play ranked</button></section>
+    <section class="card lobby challenges"><div class="row"><h2>⚔️ Open challenges</h2><button type="button" data-act="ranked-challenge">Challenge anyone</button></div>
+      <ul id="challenges"><li class="muted">Loading…</li></ul></section>
     <div class="cards">
       <section class="card stack">
         <div><h2>🤖 Play the AI</h2><p class="muted">Pick an opponent.</p></div>
@@ -107,6 +112,8 @@ function home(message = "") {
       <div class="row"><h2>📺 Public games</h2><input id="search" placeholder="Search by username or code" /></div>
       <ul id="games"><li class="muted">Looking for games…</li></ul>
     </section>`;
+
+  leaveChallenges = watchChallenges($("#challenges"));
 
   let games = [];
   const list = () => {
@@ -654,6 +661,8 @@ const actions = {
   "copy-link": () => copy(`${location.origin}${location.pathname}?room=${session.room.code}`, "Invite link"),
   pgn: () => copy(session.game.pgn(), "PGN"),
   ranked: (_b, code = "") => { leave(); showRanked(view, { toast, code }); },
+  "ranked-accept": (b) => actions.ranked(b, b.dataset.code),
+  "ranked-challenge": () => { leave(); showRanked(view, { toast, challenge: true }); },
 };
 
 document.addEventListener("click", (e) => {

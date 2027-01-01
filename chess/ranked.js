@@ -3,6 +3,7 @@
 import { Board } from "./board.js";
 import { sound, playMoveSound, playEndSound } from "./sound.js";
 import { startSession, endSession } from "./sessions.js";
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from "../config.js?v=1";
 
 const REASONS = { checkmate: "checkmate", timeout: "time ran out", resigned: "resignation" };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -16,8 +17,57 @@ export function stopRanked() {
   screen = null;
   s.timers.forEach(clearInterval);
   s.channel?.unsubscribe();
+  s.stopList?.();
+  s.wakeLock?.release().catch(() => {});
   // Leaving the waiting screen withdraws the game.
-  if (s.game?.status === "waiting" && s.game.creator === s.user) call("cancel", { id: s.game.id }).catch(() => {});
+  if (isMyWaiting(s)) withdraw(s);
+}
+
+const isMyWaiting = (s) => s.game?.status === "waiting" && s.game.creator === s.user;
+
+// keepalive lets this reach the server even while the page is closing.
+function withdraw(s) {
+  s.withdrawn = true;
+  fetch(`${SUPABASE_URL}/functions/v1/chess`, {
+    method: "POST",
+    keepalive: true,
+    headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${s.token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "cancel", id: s.game.id }),
+  }).catch(() => {});
+}
+
+// An open challenge only stands while its screen is showing. Invite-code games
+// survive switching apps, so the link can be sent to a friend.
+window.addEventListener("pagehide", () => { if (screen && isMyWaiting(screen)) withdraw(screen); });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && screen?.game?.open && isMyWaiting(screen)) withdraw(screen);
+});
+
+// Keeps a list of open challenges current. Returns a function that stops it.
+export function watchChallenges(list) {
+  let stopped = false, channel = null, timer = null;
+  (async () => {
+    const supabase = await client();
+    const { data: auth } = await supabase.auth.getSession();
+    const me = auth.session?.user?.id;
+    let shown = "";
+    const load = async () => {
+      if (stopped || document.hidden) return;
+      const { data, error } = await supabase.rpc("chess_open_challenges");
+      if (stopped) return;
+      const html = error ? `<li class="muted">Challenges are unavailable right now.</li>`
+        : data.filter((c) => c.creator !== me).map((c) => `<li><span><strong>${esc(c.username)}</strong> <span class="muted">· ${c.points} points · you play ${c.creator_color === "w" ? "Black" : "White"}</span></span>
+            <button type="button" class="primary" data-act="ranked-accept" data-code="${esc(c.code)}">Accept</button></li>`).join("")
+          || `<li class="muted">No open challenges right now. Post one!</li>`;
+      if (html !== shown) list.innerHTML = shown = html; // don't replace a button being tapped
+    };
+    if (stopped) return;
+    channel = supabase.channel(`challenges-${crypto.randomUUID()}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "chess_games" }, load).subscribe();
+    timer = setInterval(load, 3000);
+    load();
+  })().catch(() => { list.innerHTML = `<li class="muted">Challenges are unavailable right now.</li>`; });
+  return () => { stopped = true; clearInterval(timer); channel?.unsubscribe(); };
 }
 
 const client = async () => (await import("../auth.js?v=1")).supabase;
@@ -31,10 +81,11 @@ async function call(action, body = {}) {
 }
 
 // ---------------- Lobby: sign-in, username, leaderboard ----------------
-export async function showRanked(view, { toast, code = "" }) {
+export async function showRanked(view, { toast, code = "", challenge = false }) {
   stopRanked();
   const s = (screen = { view, toast, timers: [], user: null, me: null, game: null, offset: 0 });
   view.innerHTML = `<div class="ranked stack"><h1>🏆 Ranked chess</h1><div class="card" id="rk">Loading…</div>
+    <section class="card lobby"><h2>⚔️ Open challenges</h2><ul id="challenges"><li class="muted">Loading…</li></ul></section>
     <section class="card"><h2>Global ranking</h2><p class="muted">Win +3 · Draw +1 · Loss 0 · Not moving in 60 seconds −1</p><ol id="board-list" class="leaders"><li class="muted">Loading…</li></ol></section></div>`;
   window.scrollTo(0, 0);
   const panel = view.querySelector("#rk");
@@ -44,6 +95,8 @@ export async function showRanked(view, { toast, code = "" }) {
     if (screen !== s) return;
     s.user = data.session?.user?.id ?? null;
     leaderboard(s);
+    s.token = data.session?.access_token;
+    s.stopList = watchChallenges(view.querySelector("#challenges"));
     if (code) history.replaceState(null, "", `?ranked=${code}`);
     if (!s.user) {
       panel.innerHTML = `<p>Sign in to play ranked games and collect points.</p><a class="button primary" href="../" target="_top">Sign in on the FireBox home page</a>
@@ -55,16 +108,24 @@ export async function showRanked(view, { toast, code = "" }) {
     s.me = mine.player;
     if (!s.me) return usernameForm(s, panel, code, data.session.user.user_metadata?.name || "");
     if (code) return openGame(s, code);
+    if (challenge && !mine.active) {
+      const { game } = await call("create", { open: true });
+      if (screen === s) openGame(s, game.code);
+      return;
+    }
     panel.innerHTML = `<p class="who-am-i"><strong>${esc(s.me.username)}</strong> · ${s.me.points} points · ${s.me.wins} won, ${s.me.draws} drawn, ${s.me.losses} lost</p>
-      ${mine.active ? `<button type="button" class="primary" id="rejoin">Return to your game now</button>` : `<button type="button" class="primary" id="make">Create ranked game</button>
+      ${mine.active ? `<button type="button" class="primary" id="rejoin">Return to your game now</button>` : `<button type="button" class="primary" id="challenge">⚔️ Challenge anyone</button>
+      <button type="button" id="make">Invite a friend</button>
       <form class="row" id="joinForm"><input id="rcode" maxlength="6" placeholder="Friend's ranked code" autocapitalize="characters" /><button>Join / watch</button></form>`}
       <p class="muted">Each turn has 60 seconds. Only the first 3 games a day against the same player count.</p>`;
     panel.querySelector("#rejoin")?.addEventListener("click", () => openGame(s, mine.active.code));
-    panel.querySelector("#make")?.addEventListener("click", async (e) => {
+    const create = (open) => async (e) => {
       e.target.disabled = true;
-      try { const { game } = await call("create"); if (screen === s) openGame(s, game.code); }
+      try { const { game } = await call("create", { open }); if (screen === s) openGame(s, game.code); }
       catch (err) { e.target.disabled = false; toast(err.message); }
-    });
+    };
+    panel.querySelector("#make")?.addEventListener("click", create(false));
+    panel.querySelector("#challenge")?.addEventListener("click", create(true));
     panel.querySelector("#joinForm")?.addEventListener("submit", (e) => {
       e.preventDefault();
       const value = panel.querySelector("#rcode").value.trim().toUpperCase();
@@ -110,6 +171,7 @@ async function openGame(s, code) {
     return s.toast("That game isn't open. Ask your friend for a new code.");
   }
   history.replaceState(null, "", `?ranked=${code}`);
+  s.stopList?.();
   s.view.innerHTML = `<div class="game"><div class="boardcol"><div class="player" id="rtop"></div><div class="boardwrap"><div id="rboard"></div></div><div class="player" id="rbottom"></div></div>
     <aside class="side"><div class="panel result" id="rresult" hidden></div><div class="panel stack"><div class="status" id="rstatus" aria-live="polite"></div><div class="row" id="ractions"></div></div></aside></div>`;
   window.scrollTo(0, 0);
@@ -127,9 +189,13 @@ async function openGame(s, code) {
     const { data } = await supabase.from("chess_games").select().eq("id", s.game.id).maybeSingle();
     if (screen === s && data) update(s, data);
   };
-  const ping = () => {
-    if (s.game.status === "waiting" && s.game.creator === s.user && !document.hidden) call("ping", { id: s.game.id }).catch(() => {});
+  const ping = async () => {
+    if (!isMyWaiting(s) || s.withdrawn || document.hidden) return;
+    s.token = (await supabase.auth.getSession()).data.session?.access_token;
+    call("ping", { id: s.game.id }).catch(() => {});
   };
+  // Stop the phone screen from locking, which would withdraw the challenge.
+  if (isMyWaiting(s)) navigator.wakeLock?.request("screen").then((lock) => (screen === s ? (s.wakeLock = lock) : lock.release())).catch(() => {});
   ping();
   s.timers.push(setInterval(refresh, 3000), setInterval(ping, 5000), setInterval(() => tick(s), 250));
 }
@@ -148,7 +214,11 @@ function update(s, game, serverNow) {
   const before = s.game;
   s.game = game;
   if (before && game.moves.length > before.moves.length) playMoveSound(game.last_move.san);
-  if (before?.status === "waiting" && game.status === "playing") sound.enabled && navigator.vibrate?.(150);
+  if (before?.status === "waiting" && game.status === "playing") {
+    playEndSound(true); // tells the waiting player the clock has started
+    sound.enabled && navigator.vibrate?.([200, 100, 200]);
+    s.wakeLock?.release().catch(() => {});
+  }
   if (game.status === "playing" && !s.logged) { s.logged = true; startSession("ranked"); }
   if (game.status === "over" && before?.status === "playing") {
     endSession();
@@ -169,6 +239,7 @@ async function move(s, from, to, promotion) {
 
 async function act(s, name) {
   if (name === "back") return showRanked(s.view, { toast: s.toast }).then(() => history.replaceState(null, "", location.pathname));
+  if (name === "again") return showRanked(s.view, { toast: s.toast, challenge: true });
   if (name === "copy") {
     const link = `${location.origin}${location.pathname}?ranked=${s.game.code}`;
     return navigator.clipboard?.writeText(link).then(() => s.toast("Invite link copied"), () => s.toast(link));
@@ -208,12 +279,14 @@ function render(s, animate = false) {
   $("#rtop").innerHTML = bar(flipped ? "w" : "b");
   $("#rbottom").innerHTML = bar(flipped ? "b" : "w");
   $("#rstatus").textContent =
-    g.status === "waiting" ? (g.creator === s.user ? `Waiting for your friend. Code: ${g.code}` : s.joinError || "Joining…")
+    g.status === "waiting" ? (g.creator !== s.user ? s.joinError || "Joining…" : g.open ? "Challenge posted. Waiting for someone to accept…" : `Waiting for your friend. Code: ${g.code}`)
     : g.status === "playing" ? (me ? (me === turn ? "Your turn: move within 60 seconds" : "Opponent's turn") : "You're watching")
-    : g.status === "cancelled" ? "This game was closed." : "Game over";
+    : g.status === "cancelled" ? (g.open && g.creator === s.user ? "Your challenge was withdrawn because you left the screen." : "This game was closed.") : "Game over";
   const button = (id, label) => `<button type="button" data-rk="${id}">${label}</button>`;
   $("#ractions").innerHTML = [
-    g.status === "waiting" && g.creator === s.user ? button("copy", "🔗 Copy invite link") + `<span class="muted">Keep this screen open. Leaving it withdraws the game.</span>` : "",
+    g.status === "waiting" && g.creator === s.user ? (g.open ? `<span class="muted">Keep this screen open. Leaving it or switching apps withdraws your challenge.</span>`
+      : button("copy", "🔗 Copy invite link") + `<span class="muted">Keep this screen open. Leaving it withdraws the game.</span>`) : "",
+    g.status === "cancelled" && g.open && g.creator === s.user ? button("again", "⚔️ Post again") : "",
     s.joinError && g.status === "waiting" ? button("retry", "Try again") : "",
     g.status === "playing" && me ? button("resign", "🏳 Resign") : "",
     button("back", g.status === "waiting" && g.creator === s.user ? "Cancel game" : "Ranked home"),

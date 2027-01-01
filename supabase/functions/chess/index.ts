@@ -20,7 +20,7 @@ const activeGame = async (id: string) =>
 
 // Saves only if nobody changed the game since we read it.
 const change = async (g: any, values: object) =>
-  must(await db.from("chess_games").update({ ...values, version: g.version + 1 }).eq("id", g.id).eq("version", g.version).select())[0] ??
+  must(await db.from("chess_games").update({ ...values, version: g.version + 1 }).eq("id", g.id).eq("version", g.version).eq("status", g.status).select())[0] ??
     refuse("The game changed just now. Try again.");
 
 const finish = async (g: any, winner: string | null, reason: string, fen = g.fen, moves = g.moves, last = g.last_move) => {
@@ -54,7 +54,7 @@ async function handle(user: string, body: any) {
     must(await db.from("chess_games").update({ status: "cancelled" }).eq("creator", user).eq("status", "waiting"));
     const white = crypto.getRandomValues(new Uint8Array(1))[0] % 2 === 0;
     return { game: must(await db.from("chess_games").insert({
-      code: newCode(), creator: user,
+      code: newCode(), creator: user, open: body.open === true,
       ...(white ? { white: user, white_name: me!.username } : { black: user, black_name: me!.username }),
     }).select().single()) };
   }
@@ -66,7 +66,8 @@ async function handle(user: string, body: any) {
     if (color) return { game: g };
     if (g.status !== "waiting") refuse("That game has already started or was closed.");
     if (await activeGame(user)) refuse("Finish your current ranked game first.");
-    if (Date.now() - Date.parse(g.creator_seen) > WAITING_MS) refuse("Your opponent isn't on the waiting screen. Ask them to open it, then try again.");
+    if (Date.now() - Date.parse(g.creator_seen) > (g.open ? 12_000 : WAITING_MS))
+      refuse(g.open ? "That challenger has left. Pick another challenge." : "Your opponent isn't on the waiting screen. Ask them to open it, then try again.");
     if (await activeGame(g.creator)) refuse("Your opponent is already in another game.");
     return { game: await change(g, {
       ...(g.white ? { black: user, black_name: me!.username } : { white: user, white_name: me!.username }),
