@@ -175,6 +175,8 @@ function gameScreen(s) {
       </aside>
     </div>`;
   s.board = new Board($("#board"), makeMove);
+  // Phones keep the menu's scroll position otherwise, hiding the top of the board.
+  window.scrollTo(0, 0);
   $("#chatForm").addEventListener("submit", (e) => {
     e.preventDefault();
     const input = $("#chatText");
