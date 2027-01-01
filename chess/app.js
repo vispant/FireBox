@@ -54,6 +54,8 @@ function toast(text) {
 
 // ---------------- Home ----------------
 function leave() {
+  clearBubble();
+  offer.hidden = true;
   document.body.classList.remove("in-game");
   leaveChallenges?.();
   leaveChallenges = null;
@@ -231,6 +233,8 @@ async function startOnline(code, create) {
     syncOnline(info);
   });
   s.room = room;
+  s.autoSat = create;
+  if (!create) $("#turnbar").textContent = "Connecting… ask your friend to keep the game open";
   history.replaceState(null, "", `${location.pathname}?room=${code}`);
   let lastAway = 0;
   s.ticker = setInterval(() => {
@@ -265,10 +269,57 @@ function syncOnline(info) {
   s.lastStatus = st.status;
   const color = s.room.myColor;
   if (color !== s.color) { s.color = color; s.flipped = color === "b"; }
+  if (!s.autoSat) {
+    s.autoSat = true; // only on arrival, so a watcher never grabs a seat later
+    const free = ["w", "b"].find((c) => !st.seats[c]);
+    if (!color && free) s.room.act({ type: "sit", color: free });
+  }
   if (st.status === "over") s.queued = null;
   else if (!same) setTimeout(playPremove);
-  if (info.chat && st.chat.at(-1)?.name !== s.room.me.name) playChatSound();
   render();
+  if (info.chat && st.chat.at(-1)?.name !== s.room.me.name) newChat(st.chat.at(-1));
+}
+
+// ---------------- Pop-ups: offers and chat, so phone players don't miss them ----------------
+const popups = document.createElement("div");
+popups.id = "popups";
+popups.innerHTML = `<button type="button" id="chatBubble" data-act="open-chat" hidden></button><div id="offer" role="alert" hidden></div>`;
+document.body.append(popups);
+const bubble = popups.querySelector("#chatBubble"), offer = popups.querySelector("#offer");
+let unread = 0;
+
+const chatInView = () => {
+  const r = $("#log")?.getBoundingClientRect();
+  return !!r && r.top < innerHeight - 40 && r.bottom > 0;
+};
+const clearBubble = () => { unread = 0; bubble.hidden = true; };
+addEventListener("scroll", () => { if (!bubble.hidden && chatInView()) clearBubble(); }, { passive: true });
+
+function newChat(message) {
+  playChatSound();
+  navigator.userActivation?.hasBeenActive && navigator.vibrate?.(80);
+  if (chatInView()) return;
+  unread++;
+  bubble.textContent = `💬 ${message.name}: ${message.text.slice(0, 60)}${unread > 1 ? ` (+${unread - 1})` : ""}`;
+  bubble.hidden = false;
+}
+
+function renderOffer(st) {
+  const s = session, me = s.room.myColor;
+  let key = "", title = "", yes, no = ["dismiss-offer", "Not now"];
+  const them = st.seats[me === "w" ? "b" : "w"]?.name || "Your opponent";
+  if (me && st.status === "over") {
+    if (st.rematch && st.rematch !== me) [key, title, yes] = [`offer-${st.gameNo}`, `🔁 ${them} wants a rematch`, ["rematch", "Accept rematch"]];
+    else if (!st.rematch) [key, title, yes, no] = [`over-${st.gameNo}`, `🏁 ${$("#result").textContent.replace("🏁", "").trim()}`, ["rematch", "Rematch"], ["dismiss-offer", "Close"]];
+  } else if (me && st.status === "playing" && st.drawOffer && st.drawOffer !== me) {
+    [key, title, yes, no] = [`draw-${st.gameNo}-${st.moves.length}`, `🤝 ${them} offers a draw`, ["draw", "Accept draw"], ["decline", "Decline"]];
+  }
+  if (!key || s.dismissed === key) { offer.hidden = true; return; }
+  if (offer.dataset.key === key && !offer.hidden) return;
+  offer.dataset.key = key;
+  offer.innerHTML = `<p>${esc(title)}</p><div><button type="button" class="primary" data-act="${yes[0]}">${yes[1]}</button><button type="button" data-act="${no[0]}">${no[1]}</button></div>`;
+  offer.hidden = false;
+  navigator.userActivation?.hasBeenActive && navigator.vibrate?.([120, 60, 120]);
 }
 
 // ---------------- Moves ----------------
@@ -551,6 +602,7 @@ function render() {
   const opening = openingName(s.game.history().slice(0, ply));
   $("#status").textContent = over ? "Game over" : status;
   $("#opening").textContent = opening;
+  if (st && s.room.myColor && st.status === "over" && st.rematch === s.room.myColor) $("#status").textContent = "Rematch requested. Waiting for your opponent…";
   // The same message above the board, where phone players can see it.
   $("#turnbar").textContent = $("#status").textContent;
   $("#turnbar").classList.toggle("mine", !over && (s.kind === "local" || s.game.turn() === (s.kind === "online" ? s.room.myColor : s.color)));
@@ -571,7 +623,7 @@ function render() {
   }).join("");
   if (live) $("#moves").scrollTop = $("#moves").scrollHeight;
 
-  const button = (act, label, off = false) => `<button type="button" data-act="${act}" ${off ? "disabled" : ""} ${act === "resign" ? 'data-hold="Resign this game?"' : ""}>${act === "resign" ? "🏳 Hold to resign" : label}</button>`;
+  const button = (act, label, off = false) => `<button type="button" ${/^Accept/.test(label) ? 'class="primary"' : ""} data-act="${act}" ${off ? "disabled" : ""} ${act === "resign" ? 'data-hold="Resign this game?"' : ""}>${act === "resign" ? "🏳 Hold to resign" : label}</button>`;
   let actions = button("back", "◀", ply === 0) + button("forward", "▶", live) + button("flip", "Flip");
   if (s.kind === "bot") {
     if (s.coach && !over) actions += button("hint", "💡 Hint", s.thinking) + button("threats", "⚠ Threats", s.thinking);
@@ -589,6 +641,7 @@ function render() {
   if (s.kind === "bot" && !live && ["inaccuracy", "mistake", "blunder"].includes(s.grades[ply]?.grade) && moves[ply - 1].color === s.color) actions += button("retry", "↺ Retry this move");
   if (moves.length) actions += button("pgn", "Copy PGN");
   setActions(actions);
+  if (st) renderOffer(st);
 
   // Coaching is never shown during a live online game.
   const showCoach = (s.kind === "bot" && s.coach) || (over && (s.analysing || s.feedback));
@@ -662,6 +715,14 @@ const actions = {
   },
   draw: () => session.room.act({ type: "draw" }),
   rematch: () => { session.feedback = null; session.room.act({ type: "rematch" }); },
+  "open-chat": () => { clearBubble(); $("#chat")?.scrollIntoView({ block: "center", behavior: "smooth" }); },
+  "dismiss-offer": () => { session.dismissed = offer.dataset.key; offer.hidden = true; },
+  "invite-join": () => {
+    const name = $("#joinName").value.trim();
+    if (!name) { $("#joinName").focus(); return toast("Enter your name first"); }
+    store("name", name.slice(0, 20));
+    startOnline(invited, false);
+  },
   sit: (b) => session.room.act({ type: "sit", color: b.dataset.color }),
   react: (b) => session.room.act({ type: "chat", text: b.dataset.text }),
   "copy-link": () => copy(`${location.origin}${location.pathname}?room=${session.room.code}`, "Invite link"),
@@ -701,5 +762,10 @@ else if (invited.length === 6) {
   // Ask for a username first, then join.
   $("#code").value = invited;
   if (store("name")) startOnline(invited, false);
-  else { $("#name").focus(); toast("Enter a username, then press Join"); }
+  else {
+    // Put the way in at the top, where a phone shows it.
+    view.insertAdjacentHTML("afterbegin", `<section class="card stack invite-join"><h2>♟ You're invited to a chess game</h2>
+      <input id="joinName" maxlength="20" placeholder="Your name" autocomplete="nickname" />
+      <button type="button" class="primary" data-act="invite-join">Join game</button></section>`);
+  }
 }
