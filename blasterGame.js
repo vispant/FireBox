@@ -551,7 +551,7 @@ export function createBlasterRushGame({ canvas, ctx }) {
   return {
     id: "blaster",
     title: "Blaster Rush",
-    thumbnail: null,
+    thumbnail: "Asset/cards/blaster.svg",
     description: "Dodge and auto-blast endless waves of bots in this mini twin-stick shooter. Just move — your gun does the rest.",
     reset,
     update,

@@ -247,7 +247,7 @@ canvas {
 #overlay .auth-toggle {
   background: none;
   border: none;
-  color: #60a5fa;
+  color: #ffb45e;
   font-size: 0.9rem;
   font-weight: 400;
   cursor: pointer;
@@ -259,7 +259,7 @@ canvas {
 }
 
 #overlay .auth-toggle:hover {
-  color: #93c5fd;
+  color: #ffd08f;
   transform: none;
   box-shadow: none;
 }
@@ -347,24 +347,24 @@ canvas {
   font-size: 1.05rem;
   border-radius: 999px;
   border: none;
-  background: linear-gradient(135deg, #7bb8fc, #4f94f5);
-  color: #0f172a;
+  background: linear-gradient(135deg, #ff8a3d, #ffc24b);
+  color: #231405;
   font-weight: 700;
   cursor: pointer;
   font-family: inherit;
-  box-shadow: 0 6px 16px rgba(79, 148, 245, 0.35);
+  box-shadow: 0 6px 16px rgba(255, 138, 61, 0.35);
   transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
 }
 
 #overlay button:hover:not(:disabled) {
   transform: translateY(-2px);
-  box-shadow: 0 10px 22px rgba(79, 148, 245, 0.45);
+  box-shadow: 0 10px 22px rgba(255, 138, 61, 0.45);
   filter: brightness(1.05);
 }
 
 #overlay button:active:not(:disabled) {
   transform: translateY(0);
-  box-shadow: 0 4px 10px rgba(79, 148, 245, 0.35);
+  box-shadow: 0 4px 10px rgba(255, 138, 61, 0.35);
 }
 
 #overlay button.secondary {
@@ -375,17 +375,27 @@ canvas {
 }
 
 #overlay button.secondary:hover:not(:disabled) {
-  border-color: #60a5fa;
-  background: rgba(96, 165, 250, 0.08);
+  border-color: #ff8a3d;
+  background: rgba(255, 138, 61, 0.1);
   box-shadow: none;
 }
 
+/* Locked upgrades stay readable: a plain outlined pill instead of a faded one. */
 #overlay button:disabled {
-  opacity: 0.4;
   cursor: default;
   transform: none;
   box-shadow: none;
   filter: none;
+}
+#overlay button:disabled:not(.playing-card) {
+  background: rgba(255, 255, 255, 0.08);
+  color: #d5dbea;
+  border: 1.5px dashed rgba(255, 255, 255, 0.35);
+}
+#overlay.solid:not(.ember-theme) button:disabled:not(.playing-card) {
+  background: transparent;
+  color: var(--ui-muted);
+  border-color: var(--ui-line);
 }
 
 .result-icon {
@@ -1083,3 +1093,31 @@ canvas {
     width: 100%;
   }
 }
+
+/* ---------------- Menu colours: light (default) and dark ----------------
+   Applies to the sign-in, home and game-list screens only. Games, their
+   overlays and Ember Ante keep their own look. */
+:root { --ui-bg: #fbf3e4; --ui-glow: #ffe3bd; --ui-panel: #fffdf8; --ui-line: #dcc7a2; --ui-text: #2b2233; --ui-muted: #665a6e; --ui-link: #a83c08; --ui-input: #ffffff; --ui-shadow: 0 8px 22px rgba(122, 74, 26, 0.16); }
+:root[data-ui="dark"] { --ui-bg: #332c6b; --ui-glow: #4d3f94; --ui-panel: #423a85; --ui-line: #7a70c9; --ui-text: #ffffff; --ui-muted: #dad6ff; --ui-link: #ffd84d; --ui-input: #2a245a; --ui-shadow: 0 8px 22px rgba(0, 0, 0, 0.25); }
+
+#overlay.solid:not(.ember-theme) { background: radial-gradient(ellipse at 50% 12%, var(--ui-glow) 0%, var(--ui-bg) 62%); color: var(--ui-text); color-scheme: light; }
+:root[data-ui="dark"] #overlay.solid:not(.ember-theme) { color-scheme: dark; }
+#overlay.solid:not(.ember-theme) h1 { color: var(--ui-text); text-shadow: none; }
+#overlay.solid:not(.ember-theme) :is(p, .selectRow, #status, .game-card span) { color: var(--ui-muted); }
+#overlay.solid:not(.ember-theme) p strong { color: var(--ui-text) !important; }
+#overlay.solid:not(.ember-theme) .room-code { color: var(--ui-link); }
+#overlay.solid:not(.ember-theme) :is(.auth-form input, .selectRow select) { background: var(--ui-input); color: var(--ui-text); border-color: var(--ui-line); }
+#overlay.solid:not(.ember-theme) .auth-form input:focus { border-color: #ff8a3d; }
+#overlay.solid:not(.ember-theme) .game-card { background: var(--ui-panel); color: var(--ui-text); border: 1px solid var(--ui-line); box-shadow: var(--ui-shadow); }
+#overlay.solid:not(.ember-theme) .game-card:hover { border-color: #ff8a3d; }
+#overlay.solid:not(.ember-theme) button.secondary { color: var(--ui-text); border-color: var(--ui-line); background: var(--ui-panel); }
+#overlay.solid:not(.ember-theme) .auth-toggle { color: var(--ui-link); }
+
+#modeBtn { display: none; position: absolute; top: 12px; right: 12px; z-index: 50; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--ui-line); background: var(--ui-panel); color: var(--ui-text); font: 600 0.9rem system-ui, sans-serif; cursor: pointer; }
+#app:has(> #overlay.solid:not(.ember-theme):not(.hidden)) > #modeBtn { display: block; }
+
+/* ---------------- Card grid ---------------- */
+#overlay .game-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 260px)); justify-content: center; align-items: stretch; width: 100%; max-width: 840px; }
+#overlay .game-card { width: 100%; }
+#overlay .game-card .card-thumb { height: auto; aspect-ratio: 2 / 1; flex: none; }
+#overlay .game-card span { font-weight: 400; }

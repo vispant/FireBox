@@ -4,17 +4,17 @@ import {
 } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.0.1/vision_bundle.mjs";
 import { createCatchGame } from "./catchGame.js?v=20";
 import { createFighterGame } from "./fighterGame.js?v=18";
-import { createGoalkeeperGame } from "./goalkeeperGame.js?v=6";
-import { createPenaltyKicksGame } from "./penaltyKicksGame.js?v=5";
+import { createGoalkeeperGame } from "./goalkeeperGame.js?v=7";
+import { createPenaltyKicksGame } from "./penaltyKicksGame.js?v=6";
 import { createPersonSegmenter } from "./segmentation.js?v=3";
 import { signUp, signIn, signOut, getCurrentUser, fetchCountry, supabase } from "./auth.js?v=1";
 import { TURNSTILE_SITE_KEY, SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js?v=1";
 import { enableSupersampling } from "./renderScale.js?v=1";
 import { createPostProcessor } from "./shaderPost.js?v=4";
 import { createEmberAnteGame } from "./emberAnte.js?v=8";
-import { createBlasterRushGame } from "./blasterGame.js?v=1";
-import { createNovaStrikeGame } from "./novaStrike.js?v=2";
-import { createUnderstoryGame } from "./understoryGame.js?v=4";
+import { createBlasterRushGame } from "./blasterGame.js?v=2";
+import { createNovaStrikeGame } from "./novaStrike.js?v=3";
+import { createUnderstoryGame } from "./understoryGame.js?v=5";
 
 const video = document.getElementById("webcam");
 const canvas = document.getElementById("output");
@@ -477,12 +477,14 @@ function renderHub() {
     <p>Pick a game.</p>
     <div class="game-grid">
       <button class="game-card" data-action="open-camera-games">
+        <img class="card-thumb" src="Asset/cards/camera.svg" alt="" />
         <div class="card-body">
           <strong>📷 Camera Games</strong>
           <span>Motion-tracking games that use your webcam. We'll only ask for camera access once you open this.</span>
         </div>
       </button>
       <button class="game-card" data-action="open-normal-games">
+        <img class="card-thumb" src="Asset/cards/normal.svg" alt="" />
         <div class="card-body">
           <strong>🎮 Normal Games</strong>
           <span>Keyboard, mouse, or touch -- no camera needed.</span>

@@ -1907,7 +1907,7 @@ export function createPenaltyKicksGame({ canvas, ctx, getPlayerName }) {
   return {
     id: "penalty-kicks",
     title: "Penalty Kicks",
-    thumbnail: null,
+    thumbnail: "Asset/cards/penalty.svg",
     description: "Answer a quick math question, then pick your spot — but the keeper still has a chance to guess right. Play solo or challenge a friend online.",
     needsLobby: true,
     renderLobby,

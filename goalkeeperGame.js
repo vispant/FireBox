@@ -980,7 +980,7 @@ export function createGoalkeeperGame({ canvas, ctx }) {
   return {
     id: "goalkeeper",
     title: "Shot Stopper",
-    thumbnail: null,
+    thumbnail: "Asset/cards/keeper.svg",
     description: "You're the goalkeeper — reach with your hands to save every shot. Gets faster every 3 shots.",
     reset,
     update,

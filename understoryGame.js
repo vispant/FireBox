@@ -2615,7 +2615,7 @@ export function createUnderstoryGame({ canvas, ctx }) {
   return {
     id: "understory",
     title: "Understory",
-    thumbnail: null,
+    thumbnail: "Asset/cards/understory.svg",
     description: "Restore a withered rainforest watershed, fend off eight disasters, and learn how the ecosystem actually works.",
     reset,
     update,
