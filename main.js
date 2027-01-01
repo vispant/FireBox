@@ -457,16 +457,21 @@ function showAuth() {
   renderAuth("signup");
 }
 
+// The signed-in player's card at the top of the home screen.
+function profileCard() {
+  const name = (currentUser.user_metadata?.name || currentUser.email || "Player").trim();
+  return `<div class="profile-card">
+    <span class="profile-avatar" aria-hidden="true">${escapeHtml((Array.from(name)[0] || "P").toUpperCase())}</span>
+    <span class="profile-text"><span class="profile-hello">Welcome back</span><strong class="profile-name">${escapeHtml(name)}</strong></span>
+    <button class="profile-out" type="button" data-action="sign-out">Sign Out</button>
+  </div>`;
+}
+
 function renderHub() {
+  overlay.scrollTop = 0;
   overlay.innerHTML = `
     <h1>FireBox</h1>
-    ${
-      currentUser
-        ? `<div class="selectRow"><span>Signed in as ${escapeHtml(
-            currentUser.user_metadata?.name || currentUser.email
-          )}</span><button class="auth-toggle" type="button" data-action="sign-out">Sign Out</button></div>`
-        : ""
-    }
+    ${currentUser ? profileCard() : ""}
     <p>Pick a game.</p>
     <div class="game-grid">
       <button class="game-card" data-action="open-camera-games">
@@ -629,6 +634,7 @@ function startNormalGames() {
 }
 
 function renderNormalMenu() {
+  overlay.scrollTop = 0;
   overlay.innerHTML = `
     <h1>Normal Games</h1>
     <button class="auth-toggle" type="button" data-action="back-to-hub">← Back</button>
@@ -659,6 +665,7 @@ function exitToHub() {
 }
 
 function renderMenu() {
+  overlay.scrollTop = 0;
   overlay.innerHTML = `
     <h1>Camera Games</h1>
     <button class="auth-toggle" type="button" data-action="back-to-hub">← Back</button>
