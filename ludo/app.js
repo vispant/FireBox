@@ -34,6 +34,8 @@ function beep(freq, length = 0.08) {
 }
 
 function leave() {
+  clearBubble();
+  offer.hidden = true;
   endSession();
   clearTimeout(s?.timer);
   s?.room?.close();
@@ -74,8 +76,18 @@ function screen() {
   view.innerHTML = `<div class="game">
       <div class="turnbar" id="turn" aria-live="polite"></div>
       <div class="board" id="board"></div>
-      <div class="controls"><button type="button" class="die" id="die" data-act="roll" aria-label="Roll the dice"></button><p id="note" class="muted"></p></div>
-      <div class="panel"><ul id="seats"></ul><div class="row" id="actions"></div></div></div>`;
+      <div class="controls"><button type="button" class="die" id="die" data-act="roll" aria-label="Roll the dice"></button><p id="note" class="muted"></p><div class="lobby-box" id="lobby" hidden></div></div>
+      <div class="panel"><ul id="seats"></ul><div class="row" id="actions"></div></div>
+      <section class="panel" id="chat" hidden><h2>Chat</h2><div id="log" aria-live="polite"></div>
+        <form class="row" id="chatForm"><input id="chatText" maxlength="120" placeholder="Say something…" autocomplete="off" enterkeyhint="send" /><button type="submit" class="primary">Send</button></form></section></div>`;
+  $("#chatForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const text = $("#chatText").value.trim();
+    if (!text) return;
+    request({ type: "chat", text, name: localStorage.getItem("fireBox.ludo.name") });
+    $("#chatText").value = "";
+  });
+  s.actions = s.lobby = undefined;
   s.draw = createBoard($("#board"), (i) => act({ type: "move", i }));
   window.scrollTo(0, 0);
 }
@@ -111,6 +123,36 @@ function act(action) {
   else s.room.act(action);
 }
 
+// Anything that is not a turn: sitting down, chat, rematch. The host decides.
+function request(action) {
+  if (s.host) { handle(myId(), action); update(); }
+  else s.room.act(action);
+}
+
+function handle(from, a) {
+  const color = s.game.colors.find((c) => s.seats[c]?.id === from);
+  if (a.type === "sit") {
+    if (!s.started && !color && s.game.colors.includes(a.color) && !s.seats[a.color]) s.seats[a.color] = { id: from, name: String(a.name || "Friend").slice(0, 16) };
+    if (!s.started && s.game.colors.every((c) => s.seats[c])) begin(); // everyone is here
+  } else if (a.type === "chat") {
+    const text = String(a.text || "").trim().slice(0, 120);
+    if (!text) return;
+    const name = String((color && s.seats[color].name) || a.name || "Watcher").slice(0, 16);
+    s.chat = [...s.chat, { n: (s.chat.at(-1)?.n || 0) + 1, from, name, text }].slice(-40);
+  } else if (a.type === "rematch") {
+    if (!s.game.winner || !color || s.rematch.includes(from)) return;
+    s.rematch = [...s.rematch, from];
+    // Starts once every person who was playing has agreed.
+    if (s.game.colors.every((c) => !s.seats[c].id || s.rematch.includes(s.seats[c].id))) {
+      s.game = newGame(s.game.colors);
+      s.rematch = [];
+      s.gameNo++;
+      s.stamp = (s.stamp || 0) + 1;
+      startSession("online", "firebox-ludo");
+    }
+  } else if (s.started && color === s.game.turn && (a.type === "roll" || a.type === "move")) apply(a);
+}
+
 // Host: computer seats, and friends who have dropped out, play by themselves.
 function drive() {
   clearTimeout(s.timer);
@@ -126,12 +168,12 @@ function drive() {
   }, away ? 6000 : s.game.die ? 550 : 750);
 }
 
-const snapshot = () => ({ version: (s.version = (s.version || 0) + 1), seats: s.seats, game: s.game, started: s.started, stamp: s.stamp, handled: s.handled?.slice(-30) });
+const snapshot = () => ({ version: (s.version = (s.version || 0) + 1), seats: s.seats, game: s.game, started: s.started, stamp: s.stamp, chat: s.chat, rematch: s.rematch, gameNo: s.gameNo, handled: s.handled?.slice(-30) });
 
 function update() {
   if (s.mode === "online" && s.host) {
     s.room.publish(snapshot());
-    sessionStorage.setItem("fireBox.ludo.host", JSON.stringify({ code: s.code, seats: s.seats, game: s.game, started: s.started, version: s.version }));
+    sessionStorage.setItem("fireBox.ludo.host", JSON.stringify({ code: s.code, seats: s.seats, game: s.game, started: s.started, version: s.version, chat: s.chat, rematch: s.rematch, gameNo: s.gameNo }));
   }
   render();
   drive();
@@ -163,16 +205,83 @@ function render() {
     <span>${esc(s.seats[c]?.name || "Open seat")}${s.mode === "online" && seatColor() === c ? " (you)" : ""}</span>
     <small>${g.tokens[c].filter((p) => p === 56).length}/4 home</small>
     ${s.mode === "online" && !s.seats[c] && !seatColor() && !s.started ? `<button type="button" data-act="sit" data-color="${c}">Sit here</button>` : ""}</li>`).join("");
+  // Before the start, these take the dice's place so phone players see them.
+  const waiting = s.mode === "online" && !s.started;
+  button.hidden = $("#note").hidden = waiting;
+  $("#lobby").hidden = !waiting;
+  const joined = g.colors.filter((c) => s.seats[c]).length;
+  const lobby = !waiting ? "" : s.host
+    ? `<button type="button" class="primary" data-act="start">▶ Start game</button><button type="button" data-act="copy">🔗 Copy invite link</button>
+       <p class="muted">${joined} of ${g.colors.length} seats filled. Starts by itself when full; the computer takes empty seats if you start early.</p>`
+    : `<p class="muted"><strong>You're in!</strong> Waiting for the host to press Start…</p>`;
+  if (s.lobby !== lobby) $("#lobby").innerHTML = s.lobby = lobby;
   const actions = [];
-  if (s.mode === "online" && !s.started) {
-    actions.push(`<button type="button" data-act="copy">🔗 Copy invite link</button>`);
-    if (s.host) actions.push(`<button type="button" class="primary" data-act="start">Start game</button><span class="muted">Empty seats are played by the computer.</span>`);
-    else actions.push(`<span class="muted">The host starts the game.</span>`);
+  if (s.mode === "online" && g.winner && seatColor()) {
+    const asked = s.rematch.includes(myId());
+    actions.push(`<button type="button" class="primary" data-act="rematch" ${asked ? "disabled" : ""}>${asked ? "Rematch requested…" : s.rematch.length ? "Accept rematch" : "🔁 Rematch"}</button>`);
+    if (asked) $("#note").textContent = "Waiting for your opponent to accept…";
   }
   actions.push(`<button type="button" data-act="home">${g.winner ? "New game" : "Leave"}</button>`);
   const html = actions.join("");
   if (s.actions !== html) $("#actions").innerHTML = s.actions = html;
   if (g.winner) endSession();
+  if (s.mode === "online") { renderChat(); renderOffer(); }
+}
+
+// ---------------- Chat and pop-ups, so phone players don't miss them ----------------
+const popups = document.createElement("div");
+popups.id = "popups";
+popups.innerHTML = `<button type="button" id="chatBubble" data-act="open-chat" hidden></button><div id="offer" role="alert" hidden></div>`;
+document.body.append(popups);
+const bubble = popups.querySelector("#chatBubble"), offer = popups.querySelector("#offer");
+let unread = 0;
+const chatInView = () => {
+  const r = $("#log")?.getBoundingClientRect();
+  return !!r && r.top < innerHeight - 40 && r.bottom > 40;
+};
+const clearBubble = () => { unread = 0; bubble.hidden = true; };
+addEventListener("scroll", () => { if (!bubble.hidden && chatInView()) clearBubble(); }, { passive: true });
+
+function renderChat() {
+  $("#chat").hidden = false;
+  const chat = s.chat || [];
+  const html = chat.map((c) => `<p><b>${esc(c.name)}</b> ${esc(c.text)}</p>`).join("") || `<p class="muted">No messages yet.</p>`;
+  const log = $("#log");
+  if (s.logHtml !== html) { log.innerHTML = s.logHtml = html; log.scrollTop = log.scrollHeight; }
+  const last = chat.at(-1);
+  if (s.chatSeen === undefined) { s.chatSeen = last?.n || 0; return; } // don't announce old messages
+  if (!last || last.n <= s.chatSeen) return;
+  s.chatSeen = last.n;
+  if (last.from === myId()) return;
+  beep(660);
+  navigator.userActivation?.hasBeenActive && navigator.vibrate?.(80);
+  if (chatInView()) return;
+  unread++;
+  bubble.textContent = `💬 ${last.name}: ${last.text.slice(0, 60)}${unread > 1 ? ` (+${unread - 1})` : ""}`;
+  bubble.hidden = false;
+}
+
+function renderOffer() {
+  const g = s.game;
+  let key = "", title = "", yes, no = "Not now";
+  if (g.winner && seatColor() && !s.rematch.includes(myId())) {
+    const asker = g.colors.map((c) => s.seats[c]).find((seat) => seat.id && s.rematch.includes(seat.id));
+    if (asker) [key, title, yes] = [`offer-${s.gameNo}`, `🔁 ${asker.name} wants a rematch`, "Accept rematch"];
+    else [key, title, yes, no] = [`over-${s.gameNo}`, $("#turn").textContent, "Rematch", "Close"];
+  }
+  if (!key || s.dismissed === key) { offer.hidden = true; return; }
+  if (offer.dataset.key === key && !offer.hidden) return;
+  offer.dataset.key = key;
+  offer.innerHTML = `<p>${esc(title)}</p><div><button type="button" class="primary" data-act="rematch">${yes}</button><button type="button" data-act="dismiss-offer">${no}</button></div>`;
+  offer.hidden = false;
+  navigator.userActivation?.hasBeenActive && navigator.vibrate?.([120, 60, 120]);
+}
+
+// Host only: empty seats go to the computer.
+function begin() {
+  for (const c of s.game.colors) s.seats[c] ||= { bot: true, name: "Computer" };
+  s.started = true;
+  startSession("online", "firebox-ludo");
 }
 
 // ---------------- Online ----------------
@@ -189,7 +298,7 @@ async function online(code, create, count = 4) {
   const host = create || !!restore;
   leave();
   const colors = restore?.game.colors || seatsFor(count);
-  s = { mode: "online", code, host, people: [], handled: [], started: restore?.started || false, version: restore?.version, game: restore?.game || newGame(colors), seats: restore?.seats || { [colors[0]]: { id: myId(), name } } };
+  s = { mode: "online", code, host, people: [], handled: [], started: restore?.started || false, version: restore?.version, game: restore?.game || newGame(colors), seats: restore?.seats || { [colors[0]]: { id: myId(), name } }, chat: restore?.chat || [], rematch: restore?.rematch || [], gameNo: restore?.gameNo || 1 };
   if (!host) s.seats = {};
   screen();
   const me = s;
@@ -199,22 +308,15 @@ async function online(code, create, count = 4) {
     const room = await openRoom(code, host, {
       state(state) {
         if (s !== me) return;
-        const started = state.started && !s.started;
-        Object.assign(s, { seats: state.seats, game: state.game, started: state.started, stamp: state.stamp });
+        const started = (state.started && !s.started) || (s.gameNo && state.gameNo > s.gameNo);
+        Object.assign(s, { seats: state.seats, game: state.game, started: state.started, stamp: state.stamp, chat: state.chat, rematch: state.rematch, gameNo: state.gameNo });
         if (started && seatColor()) startSession("online", "firebox-ludo");
         render();
         // Take the first free seat on arrival.
         const free = s.game.colors.find((c) => !s.seats[c]);
         if (!s.asked && !s.started && free && !seatColor()) { s.asked = true; s.room.act({ type: "sit", color: free, name }); }
       },
-      action(from, a) {
-        if (s !== me) return;
-        const color = s.game.colors.find((c) => s.seats[c]?.id === from);
-        if (a.type === "sit") {
-          if (!s.started && !color && s.game.colors.includes(a.color) && !s.seats[a.color]) s.seats[a.color] = { id: from, name: String(a.name || "Friend").slice(0, 16) };
-        } else if (s.started && color === s.game.turn && (a.type === "roll" || a.type === "move")) apply(a);
-        update();
-      },
+      action(from, a) { if (s === me) { handle(from, a); update(); } },
       people(ids) { if (s === me) { s.people = ids; if (s.host && s.room) drive(); } },
       lost() { if (s === me) home(`No room found for code ${code}. Ask your friend to keep their game open.`); },
     });
@@ -238,12 +340,16 @@ const actions = {
     else toast("A room code has 6 characters");
   },
   roll: () => act({ type: "roll" }),
+  rematch: () => request({ type: "rematch" }),
+  "dismiss-offer": () => { s.dismissed = offer.dataset.key; offer.hidden = true; },
+  "open-chat": () => { clearBubble(); $("#chat")?.scrollIntoView({ block: "center", behavior: "smooth" }); },
   sit: (b) => s.room.act({ type: "sit", color: b.dataset.color, name: localStorage.getItem("fireBox.ludo.name") }),
-  start: () => {
-    for (const c of s.game.colors) s.seats[c] ||= { bot: true, name: "Computer" };
-    s.started = true;
-    startSession("online", "firebox-ludo");
-    update();
+  start: () => { begin(); update(); },
+  "invite-join": () => {
+    const name = $("#joinName").value.trim();
+    if (!name) { $("#joinName").focus(); return toast("Enter your name first"); }
+    localStorage.setItem("fireBox.ludo.name", name.slice(0, 16));
+    online(invited, false);
   },
   copy: () => {
     const link = `${location.origin}${location.pathname}?room=${s.code}`;
@@ -260,5 +366,9 @@ home();
 if (invited.length === 6) {
   $("#code").value = invited;
   if (localStorage.getItem("fireBox.ludo.name") || sessionStorage.getItem("fireBox.ludo.host")) online(invited, false);
-  else { $("#name").focus(); toast("Enter your name, then press Join"); }
+  else {
+    view.insertAdjacentHTML("afterbegin", `<section class="card stack invite-join"><h2>🎲 You're invited to Ludo</h2>
+      <input id="joinName" maxlength="16" placeholder="Your name" autocomplete="nickname" />
+      <button type="button" class="primary" data-act="invite-join">Join game</button></section>`);
+  }
 }
