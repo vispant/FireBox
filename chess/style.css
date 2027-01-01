@@ -195,3 +195,6 @@ a.button.primary { background: linear-gradient(135deg, var(--accent), var(--acce
 .leaders li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .leaders li small { color: var(--muted); }
 .leaders li.me { background: var(--sel); border-radius: 8px; }
+.challenges { margin: 0 0 16px; }
+.challenges .row, .lobby li { flex-wrap: wrap; justify-content: space-between; }
+.ranked .lobby { margin-top: 0; }
