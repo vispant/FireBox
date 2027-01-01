@@ -2,8 +2,8 @@ import { Chess } from "./vendor/chess.js";
 import { Board } from "./board.js";
 import { installGradients, pieceSvg } from "./pieces.js";
 import { sound, playMoveSound, playEndSound, playChatSound } from "./sound.js";
-import { GRADES, review, reasons, openingTip, san, uci } from "./coach.js";
-import { Room, newCode, cleanCode, watchLobby, buildGame, outcome } from "./online.js";
+import { GRADES, review, reasons, openingTip, openingName, san, uci } from "./coach.js";
+import { Room, newCode, cleanCode, watchLobby, buildGame, outcome, CLAIM_AFTER } from "./online.js";
 
 const BOTS = [
   { id: "pip", icon: "🐣", name: "Pip", note: "Beginner: often misses things", depth: 1, timeMs: 200, blunder: 0.35, spread: 200 },
@@ -65,6 +65,7 @@ function home(message = "") {
   view.innerHTML = `
     <div class="hero"><h1>Your move.</h1><p>Play the AI, learn with a coach, or invite friends to play and watch.</p></div>
     ${message ? `<p class="error">${esc(message)}</p>` : ""}
+    ${saved() ? `<section class="card resume"><span>You have an unfinished game.</span><button type="button" class="primary" data-act="resume">Resume game</button></section>` : ""}
     <div class="cards">
       <section class="card stack">
         <div><h2>🤖 Play the AI</h2><p class="muted">Pick an opponent.</p></div>
@@ -117,11 +118,34 @@ function home(message = "") {
     .catch(() => { if (page.isConnected) page.innerHTML = `<li class="muted">Online play is unreachable right now. AI and local games still work.</li>`; });
 }
 
+// ---------------- Saved game (AI and same-screen only) ----------------
+const saved = () => { try { return JSON.parse(store("saved") || "null"); } catch { return null; } };
+
+function save() {
+  const s = session;
+  if (s.kind === "online" || !s.game.history().length) return;
+  const done = s.resigned || s.game.isGameOver();
+  store("saved", done ? "null" : JSON.stringify({
+    kind: s.kind, moves: s.game.history(), bot: s.bot?.id, color: s.color, coach: s.coach,
+  }));
+}
+
+function resume() {
+  const data = saved();
+  if (!data) return home();
+  const bot = BOTS.find((b) => b.id === data.bot) || BOTS[1];
+  gameScreen(data.kind === "bot" ? { kind: "bot", bot, color: data.color, coach: data.coach } : { kind: "local" });
+  try { for (const m of data.moves) session.game.move(m); } catch { store("saved", "null"); return home(); }
+  session.flipped = session.kind === "bot" ? data.color === "b" : session.game.turn() === "b";
+  render();
+  prepare();
+}
+
 // ---------------- Game screen ----------------
 function gameScreen(s) {
   leave();
   session = s;
-  Object.assign(s, { game: new Chess(), view: null, flipped: false, arrows: [], feedback: null, grades: {}, thinking: false, hint: 0, analysis: null, evalCp: 0 });
+  Object.assign(s, { game: new Chess(), view: null, flipped: false, arrows: [], feedback: null, grades: {}, thinking: false, hint: 0, analysis: null, evalCp: 0, queued: null, evals: null, celebrated: false });
   view.innerHTML = `
     <div class="game">
       <div class="boardcol">
@@ -135,6 +159,7 @@ function gameScreen(s) {
         <div id="coach" class="panel coach" hidden></div>
         <div class="panel stack">
           <div class="status" id="status" aria-live="polite"></div>
+          <div class="muted" id="opening"></div>
           <div class="moves" id="moves"></div>
           <div class="row" id="actions"></div>
         </div>
@@ -179,12 +204,18 @@ async function startOnline(code, create) {
   $("#status").textContent = "Connecting…";
   const room = new Room({ code, name, create, minutes, increment, isPublic }, (info = {}) => {
     if (session !== s) return;
+    if (info.lost) return toast("That didn't reach the other player. Try again.");
     if (info.missing) return home(`No game found for code ${code}. Check the code, or ask your friend to keep their game open.`);
     syncOnline(info);
   });
   s.room = room;
   history.replaceState(null, "", `${location.pathname}?room=${code}`);
-  s.ticker = setInterval(renderPlayers, 250);
+  let lastAway = 0;
+  s.ticker = setInterval(() => {
+    renderPlayers();
+    const away = s.room.state?.status === "playing" ? Math.min(CLAIM_AFTER, s.room.opponentAway()) : 0;
+    if (away !== lastAway) { lastAway = away; render(); }
+  }, 250);
   try {
     await room.open();
   } catch (err) {
@@ -205,10 +236,13 @@ function syncOnline(info) {
     s.grades = {};
     if (st.moves.length === before.length + 1) playMoveSound(st.moves.at(-1));
   }
+  if (st.gameNo !== s.gameNo) Object.assign(s, { gameNo: st.gameNo, feedback: null, queued: null, evals: null, celebrated: false, lastStatus: null });
   if (st.status === "over" && s.lastStatus === "playing") playEndSound();
   s.lastStatus = st.status;
   const color = s.room.myColor;
   if (color !== s.color) { s.color = color; s.flipped = color === "b"; }
+  if (st.status === "over") s.queued = null;
+  else if (!same) setTimeout(playPremove);
   if (info.chat && st.chat.at(-1)?.name !== s.room.me.name) playChatSound();
   render();
 }
@@ -216,8 +250,10 @@ function syncOnline(info) {
 // ---------------- Moves ----------------
 const isOver = () => (session.kind === "online" ? session.room.state?.status === "over" : !!session.resigned || session.game.isGameOver());
 
-function makeMove(from, to, promotion) {
+function makeMove(from, to, promotion, premove) {
   const s = session;
+  if (from === null) { s.queued = null; return setTimeout(() => session === s && render()); }
+  if (premove) { s.queued = { from, to, promotion }; return render(); }
   if (s.kind === "online") return s.room.act({ type: "move", from, to, promotion, ply: s.game.history().length });
   const fenBefore = s.game.fen();
   const move = s.game.move({ from, to, promotion });
@@ -230,6 +266,16 @@ function makeMove(from, to, promotion) {
 }
 
 const pastFens = () => session.game.history({ verbose: true }).map((m) => m.before);
+
+// Play the queued premove, if it is still legal.
+function playPremove() {
+  const s = session;
+  if (!s?.queued || s.game.turn() !== s.color || isOver()) return;
+  const { from, to, promotion } = s.queued;
+  s.queued = null;
+  if (s.game.moves({ square: from, verbose: true }).some((m) => m.to === to)) makeMove(from, to, promotion);
+  else render();
+}
 
 // Analyse the current position once, so hints and grading are ready.
 function prepare() {
@@ -248,14 +294,15 @@ function prepare() {
 }
 
 async function afterMyMove(fenBefore, played) {
-  const s = session, fenAfter = s.game.fen(), ply = s.game.history().length;
+  const s = session;
+  const fenAfter = s.game.fen(), ply = s.game.history().length;
   if (s.coach) {
     s.thinking = true;
     render();
     const before = s.analysis?.fen === fenBefore ? await s.analysis.result : await coachEngine.run(fenBefore, ANALYSIS);
     const over = s.game.isGameOver();
     const after = over ? null : await coachEngine.run(fenAfter, { depth: 3, timeMs: 600 });
-    if (session !== s || s.game.fen() !== fenAfter) return; // undone meanwhile
+    if (session !== s || s.game.fen() !== fenAfter || s.resigned) return; // undone or resigned
     s.feedback = review(fenBefore, fenAfter, played, before, after);
     s.grades[ply] = s.feedback;
     if (after) s.evalCp = s.color === "w" ? -after.score : after.score;
@@ -265,13 +312,14 @@ async function afterMyMove(fenBefore, played) {
 }
 
 async function botMove() {
+  if (session.resigned) return;
   const s = session, fen = s.game.fen(), bot = s.bot;
   s.thinking = true;
   render();
   const started = Date.now();
-  const r = await botEngine.run(fen, { depth: bot.depth, timeMs: bot.timeMs, history: pastFens() });
+  const r = await botEngine.run(fen, { depth: bot.depth, timeMs: bot.timeMs, history: pastFens(), exact: !!(bot.spread || bot.blunder) });
   await new Promise((done) => setTimeout(done, Math.max(0, 450 - (Date.now() - started))));
-  if (session !== s || s.game.fen() !== fen) return;
+  if (session !== s || s.game.fen() !== fen || s.resigned) return;
   // Weaker bots sometimes pick a random move, otherwise one close to the best.
   const close = r.moves.filter((m) => m.score >= r.moves[0].score - bot.spread);
   const pool = Math.random() < bot.blunder ? r.moves : close;
@@ -282,6 +330,7 @@ async function botMove() {
   if (s.game.isGameOver()) playEndSound();
   render();
   prepare();
+  playPremove();
 }
 
 // ---------------- Coach actions ----------------
@@ -324,6 +373,7 @@ async function analyse() {
   if (s.analysing) return;
   s.analysing = true;
   let next = null;
+  const evals = [0];
   for (let i = 0; i < moves.length; i++) {
     const m = moves[i];
     const before = next || (await coachEngine.run(m.before, { depth: 3, timeMs: 500 }));
@@ -331,10 +381,13 @@ async function analyse() {
     next = done ? null : await coachEngine.run(m.after, { depth: 3, timeMs: 500 });
     if (session !== s) return;
     s.grades[i + 1] = review(m.before, m.after, m, before, next);
+    const sign = m.color === "w" ? 1 : -1;
+    evals.push(next ? -next.score * sign : done && s.game.isCheckmate() ? 30000 * sign : 0);
     s.feedback = { text: `Reviewing… move ${i + 1} of ${moves.length}` };
     render();
   }
   s.analysing = false;
+  s.evals = evals;
   const side = (color) => {
     const list = moves.map((m, i) => ({ m, g: s.grades[i + 1] })).filter((x) => x.m.color === color && x.g);
     const acc = list.reduce((a, x) => a + x.g.accuracy, 0) / (list.length || 1);
@@ -353,10 +406,43 @@ function undo() {
   s.game.undo();
   if (s.kind === "bot" && s.game.turn() !== s.color) s.game.undo();
   Object.keys(s.grades).forEach((k) => { if (+k > ply()) delete s.grades[k]; });
-  Object.assign(s, { feedback: null, arrows: [], hint: 0, thinking: false, view: null, resigned: false, analysis: null, analysing: false });
+  Object.assign(s, { feedback: null, arrows: [], queued: null, evals: null, celebrated: false, hint: 0, thinking: false, view: null, resigned: false, analysis: null, analysing: false });
   if (s.kind === "local") s.flipped = s.game.turn() === "b";
   render();
   prepare();
+}
+
+// Go back to just before a mistake and try again.
+function retry() {
+  botEngine.stop();
+  coachEngine.stop();
+  session.thinking = false;
+  const s = session, ply = s.view ?? s.game.history().length;
+  while (s.game.history().length >= ply) s.game.undo();
+  Object.keys(s.grades).forEach((k) => { if (+k >= ply) delete s.grades[k]; });
+  Object.assign(s, { view: null, feedback: { text: "Your turn again. Can you find something better?" }, arrows: [], queued: null, evals: null, resigned: false, analysing: false, celebrated: false, hint: 0, analysis: null });
+  render();
+  prepare();
+}
+
+// A graph of who was better after each move. Click it to jump there.
+function graph(evals, ply) {
+  const y = (cp) => 50 - 48 * (2 / (1 + Math.exp(-0.004 * Math.max(-2000, Math.min(2000, cp)))) - 1);
+  const x = (i) => (i * 200) / Math.max(1, evals.length - 1);
+  const points = evals.map((cp, i) => `${x(i)},${y(cp)}`).join(" ");
+  return `<svg class="graph" viewBox="0 0 200 100" preserveAspectRatio="none" role="img" aria-label="Advantage after each move">
+    <polygon points="0,100 ${points} 200,100"/><line x1="0" y1="50" x2="200" y2="50"/><line class="at" x1="${x(ply)}" y1="0" x2="${x(ply)}" y2="100"/>
+    ${evals.map((_, i) => (i ? `<rect data-act="goto" data-ply="${i}" x="${x(i) - 100 / evals.length}" y="0" width="${200 / evals.length}" height="100"/>` : "")).join("")}</svg>`;
+}
+
+function celebrate() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const box = document.createElement("div");
+  box.className = "confetti";
+  box.innerHTML = Array.from({ length: 90 }, (_, i) =>
+    `<i style="left:${Math.random() * 100}%;--d:${Math.random() * 0.6}s;--x:${Math.random() * 160 - 80}px;background:hsl(${(i * 47) % 360} 90% 62%)"></i>`).join("");
+  document.body.append(box);
+  setTimeout(() => box.remove(), 3200);
 }
 
 // ---------------- Rendering ----------------
@@ -421,7 +507,11 @@ function render() {
     else if (s.kind === "bot") movable = s.thinking ? null : s.color;
     else if (st?.seats.w && st?.seats.b) movable = s.room.myColor;
   }
-  s.board.set({ fen, movable, flipped: s.flipped, lastMove: last, arrows: live ? s.arrows : [], animate: true });
+  const mine = s.kind === "bot" ? s.color : st?.seats.w && st?.seats.b ? s.room.myColor : null;
+  const grade = s.grades[ply]?.grade;
+  const badge = grade && last && (s.kind === "bot" || over) ? { square: last.to, grade, icon: GRADES[grade].icon } : null;
+  s.board.set({ fen, movable, premove: live && !over ? mine : null, queued: live ? s.queued : null, badge, flipped: s.flipped, lastMove: last, arrows: live ? s.arrows : [], animate: true });
+  save();
   renderPlayers();
 
   let status = s.game.turn() === "w" ? "White to move" : "Black to move";
@@ -434,7 +524,15 @@ function render() {
     else if (s.room.myColor) status = s.game.turn() === s.room.myColor ? "Your turn" : "Opponent's turn";
     if (st.drawOffer && st.drawOffer !== s.room.myColor) status += " · draw offered";
   }
+  const opening = openingName(s.game.history().slice(0, ply));
   $("#status").textContent = over ? "Game over" : status;
+  $("#opening").textContent = opening;
+  const winner = /^(White|Black) wins/.exec(result)?.[1]?.[0].toLowerCase();
+  if (over && !s.celebrated) {
+    s.celebrated = true;
+    const me = s.kind === "online" ? s.room.myColor : s.color;
+    if (winner && (s.kind === "local" || winner === me)) celebrate();
+  }
   $("#result").hidden = !over;
   $("#result").innerHTML = over ? `<h3>🏁 ${esc(result)}</h3>` : "";
 
@@ -452,12 +550,17 @@ function render() {
     actions += button("undo", "Undo", !moves.some((m) => m.color === s.color)) + (over ? "" : button("resign", "Resign"));
   } else if (s.kind === "local") actions += button("undo", "Undo", !moves.length);
   else if (st && s.room.myColor) {
+    const away = st.status === "playing" ? s.room.opponentAway() : 0;
+    if (!over && moves.length < 2) actions += button("abort", "Abort game");
+    if (away) actions += button("claim", away >= CLAIM_AFTER ? "Claim win" : `Claim win in ${CLAIM_AFTER - away}s`, away < CLAIM_AFTER);
+    if (st.drawOffer && st.drawOffer !== s.room.myColor && !over) actions += button("decline", "Decline draw");
     if (st.status === "playing") actions += button("draw", st.drawOffer && st.drawOffer !== s.room.myColor ? "Accept draw" : "Offer draw", st.drawOffer === s.room.myColor) + button("resign", "Resign");
     if (over) actions += button("rematch", st.rematch && st.rematch !== s.room.myColor ? "Accept rematch" : "Rematch", st.rematch === s.room.myColor);
   }
   if (over && moves.length) actions += button("analyse", "🎓 Coach review", s.analysing);
+  if (s.kind === "bot" && !live && ["inaccuracy", "mistake", "blunder"].includes(s.grades[ply]?.grade) && moves[ply - 1].color === s.color) actions += button("retry", "↺ Retry this move");
   if (moves.length) actions += button("pgn", "Copy PGN");
-  $("#actions").innerHTML = actions;
+  setActions(actions);
 
   // Coaching is never shown during a live online game.
   const showCoach = (s.kind === "bot" && s.coach) || (over && (s.analysing || s.feedback));
@@ -467,12 +570,19 @@ function render() {
     const g = note?.grade && GRADES[note.grade];
     $("#coach").innerHTML = `<h3>🎓 AI coach</h3>${g ? `<span class="grade ${note.grade}">${g.icon} ${g.label}</span>` : ""}
       <p>${esc(note?.text || "Make your move and I'll tell you what I think.")}</p>
+      ${over && s.evals ? graph(s.evals, ply) : ""}
       ${s.kind === "bot" && !over && s.game.turn() === s.color ? `<p class="muted">${esc(openingTip(s.game.fen()))}</p>` : ""}`;
   }
   $("#eval").hidden = !((s.kind === "bot" && s.coach) || (over && Object.keys(s.grades).length));
   $("#eval").classList.toggle("flip", s.flipped);
   $("#eval i").style.height = `${100 / (1 + Math.exp(-0.004 * Math.max(-2000, Math.min(2000, s.evalCp))))}%`;
   if (st) renderRoom(st);
+}
+
+// Only rebuild the buttons when they change, so clicks are never lost.
+function setActions(html) {
+  const el = $("#actions");
+  if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; }
 }
 
 function renderRoom(st) {
@@ -503,6 +613,10 @@ const actions = {
   bot: (b) => { setup.bot = b.dataset.id; store("bot", setup.bot); view.querySelectorAll(".bot").forEach((el) => el.classList.toggle("on", el === b)); },
   "start-bot": () => { setup.color = $("#color").value; setup.coach = $("#coachOn").checked; store("coach", setup.coach ? "on" : "off"); startBot(); },
   local: startLocal,
+  resume, retry,
+  abort: () => session.room.act({ type: "abort" }),
+  claim: () => session.room.act({ type: "claim" }),
+  decline: () => session.room.act({ type: "decline" }),
   create: () => startOnline(newCode(), true),
   join: () => { const code = cleanCode($("#code").value); if (code.length === 6) startOnline(code, false); else toast("Codes have 6 characters"); },
   open: (b) => startOnline(b.dataset.code, false),

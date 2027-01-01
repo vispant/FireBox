@@ -225,7 +225,7 @@ function evaluate(pos) {
 // ---------------- Search ----------------
 const STOP = Symbol("stop");
 
-export function search(fen, { depth = 4, timeMs = 1000, history = [] } = {}) {
+export function search(fen, { depth = 4, timeMs = 1000, history = [], exact = true } = {}) {
   const pos = new Position(fen);
   const tt = new Map();
   const seen = new Set(history.map((f) => new Position(f).key()));
@@ -300,11 +300,14 @@ export function search(fen, { depth = 4, timeMs = 1000, history = [] } = {}) {
   try {
     for (let d = 1; d <= depth; d++) {
       const scored = [];
+      let alpha = -Infinity;
       for (const m of roots) {
         const u = pos.make(m);
-        const score = -negamax(d - 1, -Infinity, Infinity, 1);
+        const score = -negamax(d - 1, -Infinity, exact ? Infinity : -alpha, 1);
         pos.unmake(m, u);
-        scored.push({ m, score });
+        // With pruning, a move that does not beat the best only has an upper bound.
+        scored.push({ m, score: !exact && score <= alpha ? alpha - 1 : score });
+        if (score > alpha) alpha = score;
       }
       scored.sort((a, b) => b.score - a.score);
       result = scored;

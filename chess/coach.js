@@ -16,7 +16,7 @@ const clamp = (s) => Math.max(-1500, Math.min(1500, s));
 const winChance = (cp) => 100 / (1 + Math.exp(-0.004 * clamp(cp)));
 
 function gradeFor(loss, isBest) {
-  if (isBest || loss <= 2) return "best";
+  if (isBest) return "best";
   if (loss <= 7) return "good";
   if (loss <= 14) return "inaccuracy";
   if (loss <= 25) return "mistake";
@@ -97,4 +97,23 @@ export function openingTip(fen) {
   if (sleeping.length >= 2) return `Develop your ${NAME[sleeping[0].type]} on ${sleeping[0].square} before moving the same piece twice.`;
   if (/[KQkq]/.test(fen.split(" ")[2].replace(color === "w" ? /[kq]/g : /[KQ]/g, ""))) return "Think about castling soon to keep your king safe.";
   return "Your pieces are out. Put your rooks on open files and look for targets.";
+}
+
+const OPENINGS = [
+  ["e4 e5 Nf3 Nc6 Bb5", "Ruy Lopez"], ["e4 e5 Nf3 Nc6 Bc4", "Italian Game"], ["e4 e5 Nf3 Nc6 d4", "Scotch Game"],
+  ["e4 e5 Nf3 Nf6", "Petrov Defence"], ["e4 e5 f4", "King's Gambit"], ["e4 e5 Nc3", "Vienna Game"],
+  ["e4 c5", "Sicilian Defence"], ["e4 e6", "French Defence"], ["e4 c6", "Caro-Kann Defence"], ["e4 d5", "Scandinavian Defence"],
+  ["e4 d6", "Pirc Defence"], ["e4 Nf6", "Alekhine Defence"], ["e4 e5", "Open Game"],
+  ["d4 d5 c4 e6", "Queen's Gambit Declined"], ["d4 d5 c4 c6", "Slav Defence"], ["d4 d5 c4 dxc4", "Queen's Gambit Accepted"],
+  ["d4 d5 c4", "Queen's Gambit"], ["d4 d5 Bf4", "London System"], ["d4 Nf6 c4 g6", "King's Indian Defence"],
+  ["d4 Nf6 c4 e6 Nc3 Bb4", "Nimzo-Indian Defence"], ["d4 f5", "Dutch Defence"], ["c4", "English Opening"], ["Nf3", "Reti Opening"],
+];
+
+export function openingName(moves) {
+  const line = moves.join(" ") + " ";
+  let best = "", length = 0;
+  for (const [start, name] of OPENINGS) {
+    if (line.startsWith(start + " ") && start.length > length) { best = name; length = start.length; }
+  }
+  return best;
 }
