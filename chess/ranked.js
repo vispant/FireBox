@@ -11,6 +11,9 @@ const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
 let screen = null; // what ranked mode currently has open; null when closed
 
+// True while a ranked game is being played, so pop-ups stay out of the way.
+export const rankedBusy = () => screen?.game?.status === "playing";
+
 export function stopRanked() {
   if (!screen) return;
   const s = screen;
@@ -22,6 +25,9 @@ export function stopRanked() {
   // Leaving the waiting screen withdraws the game.
   if (isMyWaiting(s)) withdraw(s);
 }
+
+// Open challenges and friend invites need the challenger to stay on screen.
+const live = (g) => !!(g?.open || g?.invitee);
 
 const isMyWaiting = (s) => s.game?.status === "waiting" && s.game.creator === s.user;
 
@@ -40,7 +46,7 @@ function withdraw(s) {
 // survive switching apps, so the link can be sent to a friend.
 window.addEventListener("pagehide", () => { if (screen && isMyWaiting(screen)) withdraw(screen); });
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden && screen?.game?.open && isMyWaiting(screen)) withdraw(screen);
+  if (document.hidden && live(screen?.game) && isMyWaiting(screen)) withdraw(screen);
 });
 
 // Keeps a list of open challenges current. Returns a function that stops it.
@@ -85,6 +91,9 @@ export async function showRanked(view, { toast, code = "", challenge = false }) 
   stopRanked();
   const s = (screen = { view, toast, timers: [], user: null, me: null, game: null, offset: 0 });
   view.innerHTML = `<div class="ranked stack"><h1>🏆 Ranked chess</h1><div class="card" id="rk">Loading…</div>
+    <section class="card lobby" id="friends" hidden><h2>👥 Friends</h2>
+      <form class="row"><input maxlength="16" placeholder="Friend's username" list="names" autocapitalize="none" autocomplete="off" /><datalist id="names"></datalist><button>Add friend</button></form>
+      <ul><li class="muted">Loading…</li></ul></section>
     <section class="card lobby"><h2>⚔️ Open challenges</h2><ul id="challenges"><li class="muted">Loading…</li></ul></section>
     <section class="card"><h2>Global ranking</h2><p class="muted">Win +3 · Draw +1 · Loss 0 · Not moving in 60 seconds −1</p><ol id="board-list" class="leaders"><li class="muted">Loading…</li></ol></section></div>`;
   window.scrollTo(0, 0);
@@ -108,6 +117,8 @@ export async function showRanked(view, { toast, code = "", challenge = false }) 
     s.me = mine.player;
     if (!s.me) return usernameForm(s, panel, code, data.session.user.user_metadata?.name || "");
     if (code) return openGame(s, code);
+    view.querySelector("#friends").hidden = false;
+    friends(s);
     if (challenge && !mine.active) {
       const { game } = await call("create", { open: true });
       if (screen === s) openGame(s, game.code);
@@ -115,7 +126,7 @@ export async function showRanked(view, { toast, code = "", challenge = false }) 
     }
     panel.innerHTML = `<p class="who-am-i"><strong>${esc(s.me.username)}</strong> · ${s.me.points} points · ${s.me.wins} won, ${s.me.draws} drawn, ${s.me.losses} lost</p>
       ${mine.active ? `<button type="button" class="primary" id="rejoin">Return to your game now</button>` : `<button type="button" class="primary" id="challenge">⚔️ Challenge anyone</button>
-      <button type="button" id="make">Invite a friend</button>
+      <button type="button" id="make">🔗 Play by link</button>
       <form class="row" id="joinForm"><input id="rcode" maxlength="6" placeholder="Friend's ranked code" autocapitalize="characters" /><button>Join / watch</button></form>`}
       <p class="muted">Each turn has 60 seconds. Only the first 3 games a day against the same player count.</p>`;
     panel.querySelector("#rejoin")?.addEventListener("click", () => openGame(s, mine.active.code));
@@ -158,6 +169,64 @@ async function leaderboard(s) {
   list.innerHTML = error ? `<li class="muted">The ranking is unavailable right now.</li>`
     : data.map((p, i) => `<li class="${p.user_id === s.user ? "me" : ""}"><b>${i + 1}</b><span>${esc(p.username)}</span><small>${p.wins}W ${p.draws}D ${p.losses}L</small><strong>${p.points}</strong></li>`).join("")
       || `<li class="muted">No ranked games yet. Be the first!</li>`;
+}
+
+// ---------------- Friends ----------------
+async function friends(s) {
+  const section = s.view.querySelector("#friends"), list = section.querySelector("ul");
+  const input = section.querySelector("input"), options = section.querySelector("datalist");
+  const supabase = await client();
+  let shown = "", people = [];
+  const load = async () => {
+    if (screen !== s || !list.isConnected || document.hidden) return;
+    const { data, error } = await supabase.rpc("chess_friend_list");
+    if (screen !== s) return;
+    people = data || [];
+    const button = (act, id, label, primary) => `<button type="button" ${primary ? 'class="primary"' : ""} data-fr="${act}" data-id="${id}">${label}</button>`;
+    const html = error ? `<li class="muted">Friends are unavailable right now.</li>` : people.map((f) => {
+      const name = `<strong>${esc(f.username)}</strong>`;
+      if (!f.accepted && f.incoming) return `<li><span>${name} wants to be friends</span><span class="row">${button("yes", f.user_id, "Accept", true)}${button("no", f.user_id, "Decline")}</span></li>`;
+      if (!f.accepted) return `<li><span>${name} <span class="muted">· request sent</span></span>${button("no", f.user_id, "Cancel")}</li>`;
+      return `<li><span>${f.online ? "🟢" : "⚪"} ${name} <span class="muted">· ${f.online ? "online" : "offline"} · ${f.points} points</span></span>
+        <span class="row">${f.online ? button("invite", f.user_id, "Invite", true) : ""}${button("remove", f.user_id, "Remove")}</span></li>`;
+    }).join("") || `<li class="muted">No friends yet. Add one by username.</li>`;
+    if (html !== shown) list.innerHTML = shown = html;
+  };
+  list.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-fr]");
+    if (!b) return;
+    const { fr, id } = b.dataset;
+    if (fr === "remove" && !confirm(`Remove ${people.find((f) => f.user_id === id)?.username} from your friends?`)) return;
+    b.disabled = true;
+    try {
+      if (fr === "invite") {
+        const { game } = await call("create", { invite: id });
+        if (screen === s) openGame(s, game.code);
+        return;
+      }
+      const { error } = await supabase.rpc("chess_friend_respond", { p_user: id, p_accept: fr === "yes" });
+      if (error) throw new Error("That didn't work. Try again.");
+    } catch (err) { s.toast(err.message); }
+    shown = "";
+    load();
+  });
+  section.querySelector("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!input.value.trim()) return;
+    const { data, error } = await supabase.rpc("chess_friend_request", { p_username: input.value });
+    s.toast(error ? "That didn't work. Try again." : data);
+    if (/sent|friends/.test(data || "")) input.value = "";
+    load();
+  });
+  // Suggest usernames as you type.
+  input.addEventListener("input", async () => {
+    const typed = input.value.trim().replace(/[%_\\]/g, "\\$&");
+    if (typed.length < 2) return;
+    const { data } = await supabase.from("chess_players").select("username").ilike("username", `${typed}%`).neq("user_id", s.user).limit(8);
+    options.innerHTML = (data || []).map((p) => `<option value="${esc(p.username)}"></option>`).join("");
+  });
+  s.timers.push(setInterval(load, 5000));
+  load();
 }
 
 // ---------------- Game ----------------
@@ -279,17 +348,17 @@ function render(s, animate = false) {
   $("#rtop").innerHTML = bar(flipped ? "w" : "b");
   $("#rbottom").innerHTML = bar(flipped ? "b" : "w");
   $("#rstatus").textContent =
-    g.status === "waiting" ? (g.creator !== s.user ? s.joinError || "Joining…" : g.open ? "Challenge posted. Waiting for someone to accept…" : `Waiting for your friend. Code: ${g.code}`)
+    g.status === "waiting" ? (g.creator !== s.user ? s.joinError || "Joining…" : g.open ? "Challenge posted. Waiting for someone to accept…" : g.invitee ? "Invite sent. Waiting for your friend…" : `Waiting for your friend. Code: ${g.code}`)
     : g.status === "playing" ? (me ? (me === turn ? "Your turn: move within 60 seconds" : "Opponent's turn") : "You're watching")
-    : g.status === "cancelled" ? (g.open && g.creator === s.user ? "Your challenge was withdrawn because you left the screen." : "This game was closed.") : "Game over";
+    : g.status === "cancelled" ? (g.reason === "declined" ? "Your friend declined the invite." : live(g) && g.creator === s.user ? "Your invite or challenge was withdrawn because you left the screen." : "This game was closed.") : "Game over";
   const button = (id, label) => `<button type="button" data-rk="${id}">${label}</button>`;
   $("#ractions").innerHTML = [
-    g.status === "waiting" && g.creator === s.user ? (g.open ? `<span class="muted">Keep this screen open. Leaving it or switching apps withdraws your challenge.</span>`
+    g.status === "waiting" && g.creator === s.user ? (live(g) ? `<span class="muted">Keep this screen open. Leaving it or switching apps withdraws it.</span>`
       : button("copy", "🔗 Copy invite link") + `<span class="muted">Keep this screen open. Leaving it withdraws the game.</span>`) : "",
     g.status === "cancelled" && g.open && g.creator === s.user ? button("again", "⚔️ Post again") : "",
     s.joinError && g.status === "waiting" ? button("retry", "Try again") : "",
     g.status === "playing" && me ? button("resign", "🏳 Resign") : "",
-    button("back", g.status === "waiting" && g.creator === s.user ? "Cancel game" : "Ranked home"),
+    button("back", g.status === "waiting" && g.creator === s.user ? "Cancel" : "Ranked home"),
   ].join("");
   const result = $("#rresult");
   result.hidden = g.status !== "over";

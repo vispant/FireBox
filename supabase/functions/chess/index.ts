@@ -52,9 +52,17 @@ async function handle(user: string, body: any) {
   if (body.action === "create") {
     if (await activeGame(user)) refuse("Finish your current ranked game first.");
     must(await db.from("chess_games").update({ status: "cancelled" }).eq("creator", user).eq("status", "waiting"));
+    const invitee = body.invite ? String(body.invite) : null;
+    if (invitee) {
+      if (!/^[0-9a-f-]{36}$/i.test(invitee)) refuse("You can only invite friends.");
+      const friends = must(await db.from("chess_friends").select("accepted").eq("accepted", true)
+        .or(`and(requester.eq.${user},addressee.eq.${invitee}),and(requester.eq.${invitee},addressee.eq.${user})`));
+      if (!friends.length) refuse("You can only invite friends.");
+      if (await activeGame(invitee)) refuse("Your friend is in a game right now.");
+    }
     const white = crypto.getRandomValues(new Uint8Array(1))[0] % 2 === 0;
     return { game: must(await db.from("chess_games").insert({
-      code: newCode(), creator: user, open: body.open === true,
+      code: newCode(), creator: user, open: !invitee && body.open === true, invitee,
       ...(white ? { white: user, white_name: me!.username } : { black: user, black_name: me!.username }),
     }).select().single()) };
   }
@@ -62,11 +70,16 @@ async function handle(user: string, body: any) {
   let g = await game(String(body.id ?? ""));
   const color = colorOf(g, user);
 
+  if (body.action === "decline") {
+    if (g.invitee !== user || g.status !== "waiting") return { game: g };
+    return { game: await change(g, { status: "cancelled", reason: "declined" }) };
+  }
   if (body.action === "join") {
     if (color) return { game: g };
+    if (g.invitee && g.invitee !== user) refuse("That invite is for someone else.");
     if (g.status !== "waiting") refuse("That game has already started or was closed.");
     if (await activeGame(user)) refuse("Finish your current ranked game first.");
-    if (Date.now() - Date.parse(g.creator_seen) > (g.open ? 12_000 : WAITING_MS))
+    if (Date.now() - Date.parse(g.creator_seen) > (g.open || g.invitee ? 12_000 : WAITING_MS))
       refuse(g.open ? "That challenger has left. Pick another challenge." : "Your opponent isn't on the waiting screen. Ask them to open it, then try again.");
     if (await activeGame(g.creator)) refuse("Your opponent is already in another game.");
     return { game: await change(g, {

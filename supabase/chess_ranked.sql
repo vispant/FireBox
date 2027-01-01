@@ -110,3 +110,80 @@ language sql stable set search_path = '' as $$
   where g.status = 'waiting' and g.open and g.creator_seen > now() - interval '12 seconds'
   order by g.created_at limit 30
 $$;
+
+-- Friends and invites. Nobody reads or writes these tables directly: players go
+-- through the functions below, which only ever act for the signed-in caller.
+create table if not exists public.chess_friends (
+  requester uuid not null references public.chess_players(user_id) on delete cascade,
+  addressee uuid not null references public.chess_players(user_id) on delete cascade,
+  accepted boolean not null default false,
+  created_at timestamptz not null default now(),
+  primary key (requester, addressee),
+  check (requester <> addressee)
+);
+create unique index if not exists chess_friends_pair on public.chess_friends (least(requester, addressee), greatest(requester, addressee));
+create table if not exists public.chess_presence (
+  user_id uuid primary key references public.chess_players(user_id) on delete cascade,
+  seen_at timestamptz not null default now()
+);
+alter table public.chess_friends enable row level security;
+alter table public.chess_presence enable row level security;
+alter table public.chess_games add column if not exists invitee uuid references auth.users(id) on delete set null;
+
+-- Marks the caller online and returns anything waiting for them.
+create or replace function public.chess_heartbeat() returns jsonb language plpgsql security definer set search_path = '' as $$
+declare me uuid := auth.uid();
+begin
+  if me is null or not exists (select 1 from public.chess_players where user_id = me) then return null; end if;
+  insert into public.chess_presence (user_id) values (me) on conflict (user_id) do update set seen_at = now();
+  return jsonb_build_object(
+    'invite', (select jsonb_build_object('id', g.id, 'code', g.code, 'from', p.username)
+      from public.chess_games g join public.chess_players p on p.user_id = g.creator
+      where g.invitee = me and g.status = 'waiting' and g.creator_seen > now() - interval '12 seconds'
+      order by g.created_at desc limit 1),
+    'requests', (select count(*) from public.chess_friends where addressee = me and not accepted));
+end $$;
+
+create or replace function public.chess_friend_list()
+returns table (user_id uuid, username text, points int, accepted boolean, incoming boolean, online boolean)
+language sql stable security definer set search_path = '' as $$
+  select p.user_id, p.username, p.points, f.accepted, f.addressee = auth.uid(),
+    f.accepted and coalesce(s.seen_at > now() - interval '15 seconds', false)
+  from public.chess_friends f
+  join public.chess_players p on p.user_id = case when f.requester = auth.uid() then f.addressee else f.requester end
+  left join public.chess_presence s on s.user_id = p.user_id
+  where auth.uid() in (f.requester, f.addressee)
+  order by 6 desc, lower(p.username)
+$$;
+
+create or replace function public.chess_friend_request(p_username text) returns text language plpgsql security definer set search_path = '' as $$
+declare me uuid := auth.uid(); them public.chess_players; f public.chess_friends;
+begin
+  if me is null or not exists (select 1 from public.chess_players where user_id = me) then return 'Choose a username first.'; end if;
+  select * into them from public.chess_players where lower(username) = lower(trim(p_username));
+  if not found then return 'No player has that username.'; end if;
+  if them.user_id = me then return 'That is your own username.'; end if;
+  select * into f from public.chess_friends where (requester = me and addressee = them.user_id) or (requester = them.user_id and addressee = me);
+  if found then
+    if f.accepted then return 'You are already friends.'; end if;
+    if f.requester = me then return 'Request already sent.'; end if;
+    update public.chess_friends set accepted = true where requester = f.requester and addressee = f.addressee;
+    return 'You are now friends.';
+  end if;
+  if (select count(*) from public.chess_friends where requester = me and not accepted) >= 20 then return 'You have too many requests waiting.'; end if;
+  insert into public.chess_friends (requester, addressee) values (me, them.user_id) on conflict do nothing;
+  return 'Request sent.';
+end $$;
+
+-- p_accept true accepts a request; false declines it, cancels yours, or removes a friend.
+create or replace function public.chess_friend_respond(p_user uuid, p_accept boolean) returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if p_accept then
+    update public.chess_friends set accepted = true where requester = p_user and addressee = auth.uid();
+  else
+    delete from public.chess_friends where (requester = p_user and addressee = auth.uid()) or (requester = auth.uid() and addressee = p_user);
+  end if;
+end $$;
+
+revoke execute on function public.chess_heartbeat(), public.chess_friend_list(), public.chess_friend_request(text), public.chess_friend_respond(uuid, boolean) from public, anon;
+grant execute on function public.chess_heartbeat(), public.chess_friend_list(), public.chess_friend_request(text), public.chess_friend_respond(uuid, boolean) to authenticated;

@@ -4,7 +4,8 @@ import { installGradients, pieceSvg } from "./pieces.js";
 import { sound, playMoveSound, playEndSound, playChatSound } from "./sound.js";
 import { GRADES, review, reasons, openingTip, openingName, san, uci } from "./coach.js";
 import { startSession, endSession } from "./sessions.js";
-import { showRanked, stopRanked, watchChallenges } from "./ranked.js?v=2";
+import { showRanked, stopRanked, watchChallenges, rankedBusy } from "./ranked.js?v=3";
+import { startNotifier } from "./notify.js?v=1";
 import { Room, newCode, cleanCode, watchLobby, buildGame, outcome, CLAIM_AFTER } from "./online.js";
 
 const BOTS = [
@@ -681,9 +682,12 @@ soundLabel();
 installGradients();
 
 const ranked = cleanCode(new URLSearchParams(location.search).get("ranked"));
+const wantsFriends = new URLSearchParams(location.search).has("friends"); // read before home() clears the address
 const invited = cleanCode(new URLSearchParams(location.search).get("room"));
+startNotifier({ canShow: () => !rankedBusy(), onAccept: (code) => actions.ranked(null, code), onRequests: () => actions.ranked(null) });
 home();
 if (ranked.length === 6) actions.ranked(null, ranked);
+else if (wantsFriends) actions.ranked(null);
 else if (invited.length === 6) {
   // Ask for a username first, then join.
   $("#code").value = invited;
