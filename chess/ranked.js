@@ -86,16 +86,34 @@ async function call(action, body = {}) {
   throw new Error(detail?.error || "Couldn't reach the server. Check your connection.");
 }
 
+// Moves the pill to the chosen tab and shows its panel.
+function showTab(s, name) {
+  if (!name) return;
+  const tabs = s.view.querySelector(".fb-tabs");
+  const visible = [...tabs.querySelectorAll("[data-tab]:not([hidden])")];
+  tabs.style.setProperty("--n", visible.length);
+  tabs.style.setProperty("--i", visible.findIndex((b) => b.dataset.tab === name));
+  visible.forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
+  s.view.querySelectorAll("[data-panel]").forEach((p) => (p.hidden = p.dataset.panel !== name));
+}
+
 // ---------------- Lobby: sign-in, username, leaderboard ----------------
-export async function showRanked(view, { toast, code = "", challenge = false }) {
+export async function showRanked(view, { toast, code = "", challenge = false, tab = "play" }) {
   stopRanked();
   const s = (screen = { view, toast, timers: [], user: null, me: null, game: null, offset: 0 });
-  view.innerHTML = `<div class="ranked stack"><h1>🏆 Ranked chess</h1><div class="card" id="rk">Loading…</div>
-    <section class="card lobby" id="friends" hidden><h2>👥 Friends</h2>
+  const skeleton = window.fireBoxUI.skeleton;
+  view.innerHTML = `<div class="ranked stack"><h1>🏆 Ranked chess</h1>
+    <div class="fb-tabs" role="tablist" style="--n:2;--i:0"><i></i>
+      <button type="button" role="tab" data-tab="play" aria-selected="true">Play</button>
+      <button type="button" role="tab" data-tab="friends" aria-selected="false" hidden>Friends</button>
+      <button type="button" role="tab" data-tab="rank" aria-selected="false">Ranking</button></div>
+    <div class="stack" data-panel="play"><div class="card" id="rk">${skeleton(2, "div")}</div>
+    <section class="card lobby"><h2>⚔️ Open challenges</h2><ul id="challenges">${skeleton(2)}</ul></section></div>
+    <div class="stack" data-panel="friends" hidden><section class="card lobby" id="friends" hidden><h2>👥 Friends</h2>
       <form class="row"><input maxlength="16" placeholder="Friend's username" list="names" autocapitalize="none" autocomplete="off" /><datalist id="names"></datalist><button>Add friend</button></form>
-      <ul><li class="muted">Loading…</li></ul></section>
-    <section class="card lobby"><h2>⚔️ Open challenges</h2><ul id="challenges"><li class="muted">Loading…</li></ul></section>
-    <section class="card"><h2>Global ranking</h2><p class="muted">Win +3 · Draw +1 · Loss 0 · Not moving in 60 seconds −1</p><ol id="board-list" class="leaders"><li class="muted">Loading…</li></ol></section></div>`;
+      <ul>${skeleton(2)}</ul></section></div>
+    <div class="stack" data-panel="rank" hidden><section class="card"><h2>Global ranking</h2><p class="muted">Win +3 · Draw +1 · Loss 0 · Not moving in 60 seconds −1</p><ol id="board-list" class="leaders">${skeleton(3)}</ol></section></div></div>`;
+  view.querySelector(".fb-tabs").addEventListener("click", (e) => showTab(s, e.target.closest("[data-tab]")?.dataset.tab));
   window.scrollTo(0, 0);
   const panel = view.querySelector("#rk");
   try {
@@ -118,6 +136,8 @@ export async function showRanked(view, { toast, code = "", challenge = false }) 
     if (!s.me) return usernameForm(s, panel, code, data.session.user.user_metadata?.name || "");
     if (code) return openGame(s, code);
     view.querySelector("#friends").hidden = false;
+    view.querySelector('[data-tab="friends"]').hidden = false;
+    showTab(s, tab);
     friends(s);
     if (challenge && !mine.active) {
       const { game } = await call("create", { open: true });
@@ -131,9 +151,9 @@ export async function showRanked(view, { toast, code = "", challenge = false }) 
       <p class="muted">Each turn has 60 seconds. Only the first 3 games a day against the same player count.</p>`;
     panel.querySelector("#rejoin")?.addEventListener("click", () => openGame(s, mine.active.code));
     const create = (open) => async (e) => {
-      e.target.disabled = true;
+      const done = window.fireBoxUI.busy(e.currentTarget);
       try { const { game } = await call("create", { open }); if (screen === s) openGame(s, game.code); }
-      catch (err) { e.target.disabled = false; toast(err.message); }
+      catch (err) { done(); toast(err.message); }
     };
     panel.querySelector("#make")?.addEventListener("click", create(false));
     panel.querySelector("#challenge")?.addEventListener("click", create(true));
@@ -182,22 +202,23 @@ async function friends(s) {
     const { data, error } = await supabase.rpc("chess_friend_list");
     if (screen !== s) return;
     people = data || [];
-    const button = (act, id, label, primary) => `<button type="button" ${primary ? 'class="primary"' : ""} data-fr="${act}" data-id="${id}">${label}</button>`;
+    const button = (act, id, label, primary) => `<button type="button" ${primary ? 'class="primary"' : ""} ${act === "remove" ? 'data-hold="Remove this friend?"' : ""} data-fr="${act}" data-id="${id}">${label}</button>`;
     const html = error ? `<li class="muted">Friends are unavailable right now.</li>` : people.map((f) => {
       const name = `<strong>${esc(f.username)}</strong>`;
       if (!f.accepted && f.incoming) return `<li><span>${name} wants to be friends</span><span class="row">${button("yes", f.user_id, "Accept", true)}${button("no", f.user_id, "Decline")}</span></li>`;
       if (!f.accepted) return `<li><span>${name} <span class="muted">· request sent</span></span>${button("no", f.user_id, "Cancel")}</li>`;
       return `<li><span>${f.online ? "🟢" : "⚪"} ${name} <span class="muted">· ${f.online ? "online" : "offline"} · ${f.points} points</span></span>
-        <span class="row">${f.online ? button("invite", f.user_id, "Invite", true) : ""}${button("remove", f.user_id, "Remove")}</span></li>`;
+        <span class="row">${f.online ? button("invite", f.user_id, "Invite", true) : ""}${button("remove", f.user_id, "Hold to remove")}</span></li>`;
     }).join("") || `<li class="muted">No friends yet. Add one by username.</li>`;
     if (html !== shown) list.innerHTML = shown = html;
+    const waiting = people.filter((f) => !f.accepted && f.incoming).length;
+    s.view.querySelector('[data-tab="friends"]').innerHTML = `Friends${waiting ? `<span class="fb-badge">${waiting}</span>` : ""}`;
   };
   list.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-fr]");
     if (!b) return;
     const { fr, id } = b.dataset;
-    if (fr === "remove" && !confirm(`Remove ${people.find((f) => f.user_id === id)?.username} from your friends?`)) return;
-    b.disabled = true;
+    const done = window.fireBoxUI.busy(b);
     try {
       if (fr === "invite") {
         const { game } = await call("create", { invite: id });
@@ -206,7 +227,7 @@ async function friends(s) {
       }
       const { error } = await supabase.rpc("chess_friend_respond", { p_user: id, p_accept: fr === "yes" });
       if (error) throw new Error("That didn't work. Try again.");
-    } catch (err) { s.toast(err.message); }
+    } catch (err) { s.toast(err.message); done(); }
     shown = "";
     load();
   });
@@ -241,6 +262,7 @@ async function openGame(s, code) {
   }
   history.replaceState(null, "", `?ranked=${code}`);
   s.stopList?.();
+  s.actionsHtml = "";
   s.view.innerHTML = `<div class="game"><div class="boardcol"><div class="player" id="rtop"></div><div class="boardwrap"><div id="rboard"></div></div><div class="player" id="rbottom"></div></div>
     <aside class="side"><div class="panel result" id="rresult" hidden></div><div class="panel stack"><div class="status" id="rstatus" aria-live="polite"></div><div class="row" id="ractions"></div></div></aside></div>`;
   window.scrollTo(0, 0);
@@ -314,7 +336,7 @@ async function act(s, name) {
     return navigator.clipboard?.writeText(link).then(() => s.toast("Invite link copied"), () => s.toast(link));
   }
   if (name === "retry") { s.joinError = ""; return join(s); }
-  if (name === "resign" && confirm("Resign this game?")) {
+  if (name === "resign") {
     try { const r = await call("resign", { id: s.game.id }); if (screen === s) update(s, r.game, r.now); }
     catch (err) { s.toast(err.message); }
   }
@@ -351,15 +373,17 @@ function render(s, animate = false) {
     g.status === "waiting" ? (g.creator !== s.user ? s.joinError || "Joining…" : g.open ? "Challenge posted. Waiting for someone to accept…" : g.invitee ? "Invite sent. Waiting for your friend…" : `Waiting for your friend. Code: ${g.code}`)
     : g.status === "playing" ? (me ? (me === turn ? "Your turn: move within 60 seconds" : "Opponent's turn") : "You're watching")
     : g.status === "cancelled" ? (g.reason === "declined" ? "Your friend declined the invite." : live(g) && g.creator === s.user ? "Your invite or challenge was withdrawn because you left the screen." : "This game was closed.") : "Game over";
-  const button = (id, label) => `<button type="button" data-rk="${id}">${label}</button>`;
-  $("#ractions").innerHTML = [
+  const button = (id, label) => `<button type="button" data-rk="${id}" ${id === "resign" ? 'data-hold="Resign this game?"' : ""}>${label}</button>`;
+  const actionsHtml = [
     g.status === "waiting" && g.creator === s.user ? (live(g) ? `<span class="muted">Keep this screen open. Leaving it or switching apps withdraws it.</span>`
       : button("copy", "🔗 Copy invite link") + `<span class="muted">Keep this screen open. Leaving it withdraws the game.</span>`) : "",
     g.status === "cancelled" && g.open && g.creator === s.user ? button("again", "⚔️ Post again") : "",
     s.joinError && g.status === "waiting" ? button("retry", "Try again") : "",
-    g.status === "playing" && me ? button("resign", "🏳 Resign") : "",
+    g.status === "playing" && me ? button("resign", "🏳 Hold to resign") : "",
     button("back", g.status === "waiting" && g.creator === s.user ? "Cancel" : "Ranked home"),
   ].join("");
+  // Only redraw on change, so a button being held is not swapped out.
+  if (s.actionsHtml !== actionsHtml || !$("#ractions").children.length) $("#ractions").innerHTML = s.actionsHtml = actionsHtml;
   const result = $("#rresult");
   result.hidden = g.status !== "over";
   if (g.status === "over") {
