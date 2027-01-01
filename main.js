@@ -164,13 +164,6 @@ const webGames = [
     thumbnail: "Asset/firebox_chess_Thumbnail.png",
     url: "chess/index.html",
   },
-  {
-    id: "sovereign-chess",
-    title: "Sovereign Chess",
-    description: "A polished 2D chess arena with five AI bot personalities, tutorials, and an endgame trainer.",
-    thumbnail: "Asset/sovereign_chess_Thumbnail.png",
-    url: "https://sovereign-chess.ai.studio",
-  },
 ];
 
 // Built-in apps that, like webGames, mount their own DOM/CSS UI directly
@@ -525,7 +518,9 @@ function playWebGame(id) {
   const webGame = webGames.find((g) => g.id === id);
   if (!webGame) return;
   activeGame = null;
-  beginGameSession(webGame.id);
+  // FireBox Chess records its own games, so don't count the visit twice.
+  if (webGame.id !== "firebox-chess") beginGameSession(webGame.id);
+  else endGameSession();
   setScreen("menu");
   overlay.classList.remove("hidden");
   overlay.innerHTML = `
