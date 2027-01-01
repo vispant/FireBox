@@ -212,3 +212,5 @@ a.button.primary { background: linear-gradient(135deg, var(--accent), var(--acce
   body.in-game header .tools { display: none; }
   body.in-game main { padding-top: 8px; }
 }
+/* Sideways, the status sits beside the board, so the banner would only push the board off screen. */
+@media (orientation: landscape) and (max-height: 560px) { .turnbar { display: none; } }
