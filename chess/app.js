@@ -4,7 +4,7 @@ import { installGradients, pieceSvg } from "./pieces.js";
 import { sound, playMoveSound, playEndSound, playChatSound } from "./sound.js";
 import { GRADES, review, reasons, openingTip, openingName, san, uci } from "./coach.js";
 import { startSession, endSession } from "./sessions.js";
-import { showRanked, stopRanked, watchChallenges, rankedBusy } from "./ranked.js?v=4";
+import { showRanked, stopRanked, watchChallenges, rankedBusy } from "./ranked.js?v=5";
 import { startNotifier } from "./notify.js?v=1";
 import { Room, newCode, cleanCode, watchLobby, buildGame, outcome, CLAIM_AFTER } from "./online.js";
 
@@ -54,6 +54,7 @@ function toast(text) {
 
 // ---------------- Home ----------------
 function leave() {
+  document.body.classList.remove("in-game");
   leaveChallenges?.();
   leaveChallenges = null;
   stopRanked();
@@ -76,7 +77,7 @@ function home(message = "") {
     ${saved() ? `<section class="card resume"><span>You have an unfinished game.</span><button type="button" class="primary" data-act="resume">Resume game</button></section>` : ""}
     <section class="card ranked-cta"><div><h2>🏆 Ranked chess</h2><p class="muted">60 seconds a move. Earn points and climb the global ranking.</p></div>
       <button type="button" class="primary" data-act="ranked">Play ranked</button></section>
-    <section class="card lobby challenges"><div class="row"><h2>⚔️ Open challenges</h2><button type="button" data-act="ranked-challenge">Challenge anyone</button></div>
+    <section class="card lobby challenges"><div class="row"><h2>⚔️ Open challenges</h2><button type="button" class="primary" data-act="ranked-challenge">⚔️ Challenge anyone</button></div>
       <ul id="challenges">${window.fireBoxUI.skeleton(2)}</ul></section>
     <div class="cards">
       <section class="card stack">
@@ -164,6 +165,7 @@ function gameScreen(s) {
   view.innerHTML = `
     <div class="game">
       <div class="boardcol">
+        <div class="turnbar" id="turnbar" aria-live="polite"></div>
         <div class="player" id="top"></div>
         <div class="boardwrap"><div class="evalbar" id="eval" hidden><i></i></div><div id="board"></div></div>
         <div class="player" id="bottom"></div>
@@ -187,6 +189,7 @@ function gameScreen(s) {
       </aside>
     </div>`;
   s.board = new Board($("#board"), makeMove);
+  document.body.classList.add("in-game");
   // Phones keep the menu's scroll position otherwise, hiding the top of the board.
   window.scrollTo(0, 0);
   $("#chatForm").addEventListener("submit", (e) => {
@@ -548,6 +551,9 @@ function render() {
   const opening = openingName(s.game.history().slice(0, ply));
   $("#status").textContent = over ? "Game over" : status;
   $("#opening").textContent = opening;
+  // The same message above the board, where phone players can see it.
+  $("#turnbar").textContent = $("#status").textContent;
+  $("#turnbar").classList.toggle("mine", !over && (s.kind === "local" || s.game.turn() === (s.kind === "online" ? s.room.myColor : s.color)));
   const winner = /^(White|Black) wins/.exec(result)?.[1]?.[0].toLowerCase();
   if (over) endSession();
   if (over && !s.celebrated) {

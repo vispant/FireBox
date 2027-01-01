@@ -100,6 +100,7 @@ function showTab(s, name) {
 // ---------------- Lobby: sign-in, username, leaderboard ----------------
 export async function showRanked(view, { toast, code = "", challenge = false, tab = "play" }) {
   stopRanked();
+  document.body.classList.remove("in-game");
   const s = (screen = { view, toast, timers: [], user: null, me: null, game: null, offset: 0 });
   const skeleton = window.fireBoxUI.skeleton;
   view.innerHTML = `<div class="ranked stack"><h1>🏆 Ranked chess</h1>
@@ -263,7 +264,8 @@ async function openGame(s, code) {
   history.replaceState(null, "", `?ranked=${code}`);
   s.stopList?.();
   s.actionsHtml = "";
-  s.view.innerHTML = `<div class="game"><div class="boardcol"><div class="player" id="rtop"></div><div class="boardwrap"><div id="rboard"></div></div><div class="player" id="rbottom"></div></div>
+  document.body.classList.add("in-game");
+  s.view.innerHTML = `<div class="game"><div class="boardcol"><div class="turnbar" id="rturn" aria-live="polite"></div><div class="player" id="rtop"></div><div class="boardwrap"><div id="rboard"></div></div><div class="player" id="rbottom"></div></div>
     <aside class="side"><div class="panel result" id="rresult" hidden></div><div class="panel stack"><div class="status" id="rstatus" aria-live="polite"></div><div class="row" id="ractions"></div></div></aside></div>`;
   window.scrollTo(0, 0);
   s.board = new Board(s.view.querySelector("#rboard"), (from, to, promotion) => move(s, from, to, promotion));
@@ -344,8 +346,23 @@ async function act(s, name) {
 
 const secondsLeft = (s) => Math.max(0, Math.ceil((Date.parse(s.game.turn_deadline) - (Date.now() + s.offset)) / 1000));
 
+// Whose turn it is, and how long is left, above the board.
+function turnBanner(s) {
+  const bar = s.view.querySelector("#rturn");
+  if (!bar) return;
+  const g = s.game, me = myColor(s), turn = turnOf(g), left = g.status === "playing" ? secondsLeft(s) : 0;
+  const mover = (turn === "w" ? g.white_name : g.black_name) || "Opponent";
+  const text = g.status !== "playing" ? s.view.querySelector("#rstatus").textContent
+    : `${me === turn ? "🟢 Your turn" : `⏳ ${mover}'s turn`} · ${left}s`;
+  if (bar.textContent !== text) bar.textContent = text;
+  bar.classList.toggle("mine", g.status === "playing" && me === turn);
+  bar.classList.toggle("low", g.status === "playing" && left <= 10);
+}
+
 function tick(s) {
-  if (s.game?.status !== "playing") return;
+  if (!s.game) return;
+  turnBanner(s);
+  if (s.game.status !== "playing") return;
   const left = secondsLeft(s), clock = s.view.querySelector("#rclock");
   if (clock) { clock.textContent = left >= 60 ? "1:00" : `0:${String(left).padStart(2, "0")}`; clock.classList.toggle("low", left <= 10); }
   if (left === 0 && !s.claiming && s.user) {
