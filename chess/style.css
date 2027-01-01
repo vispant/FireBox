@@ -122,3 +122,49 @@ main { max-width: 1120px; margin: 0 auto; padding: 18px; }
   .game { grid-template-columns: minmax(0, 1fr); }
   .boardcol { max-width: 620px; }
 }
+
+:root[data-theme="midnight"] { --sq-light: #b9c0e0; --sq-dark: #454d7a; }
+:root[data-theme="rose"] { --sq-light: #f7e1e4; --sq-dark: #a85a72; }
+.resume { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; border-color: var(--accent); }
+
+/* ---- motion and effects ---- */
+.sq.last::before { animation: fade .35s ease-out; }
+.sq.check::before { animation: pulse 1.1s ease-in-out infinite; }
+.sq.premove::before { content: ""; position: absolute; inset: 0; background: #5b8cff99; }
+.sq.movable:hover .pc:not(.dragging) { transform: translateY(-3%) scale(1.04); }
+.sq .pc { transition: transform .12s; }
+.sq .pc.dragging { transition: none; filter: drop-shadow(0 10px 8px #0008); }
+.sq:focus-visible { outline: 3px solid #fff; outline-offset: -4px; z-index: 2; }
+.burst { position: absolute; inset: 50% auto auto 50%; z-index: 4; pointer-events: none; }
+.burst b { position: absolute; width: 1.3cqw; height: 1.3cqw; margin: -.65cqw; border-radius: 50%; background: var(--accent2); animation: spark .55s ease-out forwards; }
+.badge { position: absolute; top: 2%; right: 2%; z-index: 4; min-width: 4.2cqw; height: 4.2cqw; border-radius: 99px; display: grid; place-items: center; font-size: 2.4cqw; font-weight: 800; color: #10142a; background: var(--good); box-shadow: 0 2px 6px #0007; animation: pop .3s cubic-bezier(.3,1.8,.5,1); }
+.badge.inaccuracy { background: #ffd23f; } .badge.mistake { background: var(--accent); } .badge.blunder { background: var(--bad); }
+.arrow.mine { stroke: #ffb02e; fill: #ffb02e; opacity: .85; }
+.result, .coach .grade { animation: pop .35s cubic-bezier(.3,1.6,.5,1); }
+.card, .panel { animation: rise .3s ease-out; }
+button { transition: transform .1s, border-color .15s, filter .15s; }
+button:active:not(:disabled) { transform: scale(.96); }
+button.primary:hover { filter: brightness(1.08); }
+.graph { width: 100%; height: 80px; background: #23263a; border-radius: 8px; display: block; }
+.graph polygon { fill: #f5efe2; }
+.graph line { stroke: #7f88ad; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.graph line.at { stroke: var(--accent); stroke-width: 2; }
+.graph rect { fill: transparent; cursor: pointer; }
+.confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 30; }
+.confetti i { position: absolute; top: -12px; width: 9px; height: 14px; animation: fall 2.4s var(--d) ease-in forwards; }
+@keyframes fall { to { transform: translate(var(--x), 105vh) rotate(720deg); } }
+@keyframes spark { from { transform: rotate(var(--a)) translateX(2cqw); opacity: 1; } to { transform: rotate(var(--a)) translateX(8cqw) scale(.2); opacity: 0; } }
+@keyframes pulse { 50% { opacity: .45; } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes pop { from { transform: scale(.3); opacity: 0; } }
+@keyframes rise { from { transform: translateY(8px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* Sideways phones and short windows: fit the board to the height. */
+@media (orientation: landscape) and (max-height: 560px) {
+  header { padding: 4px 12px; }
+  main { padding: 6px; }
+  .game { grid-template-columns: auto minmax(0, 1fr); }
+  .boardcol { width: calc(100dvh - 130px); min-width: 220px; max-width: none; }
+  .player { min-height: 30px; padding: 2px; }
+}
