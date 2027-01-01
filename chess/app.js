@@ -4,7 +4,7 @@ import { installGradients, pieceSvg } from "./pieces.js";
 import { sound, playMoveSound, playEndSound, playChatSound } from "./sound.js";
 import { GRADES, review, reasons, openingTip, openingName, san, uci } from "./coach.js";
 import { startSession, endSession } from "./sessions.js";
-import { showRanked, stopRanked, watchChallenges, rankedBusy } from "./ranked.js?v=3";
+import { showRanked, stopRanked, watchChallenges, rankedBusy } from "./ranked.js?v=4";
 import { startNotifier } from "./notify.js?v=1";
 import { Room, newCode, cleanCode, watchLobby, buildGame, outcome, CLAIM_AFTER } from "./online.js";
 
@@ -77,7 +77,7 @@ function home(message = "") {
     <section class="card ranked-cta"><div><h2>🏆 Ranked chess</h2><p class="muted">60 seconds a move. Earn points and climb the global ranking.</p></div>
       <button type="button" class="primary" data-act="ranked">Play ranked</button></section>
     <section class="card lobby challenges"><div class="row"><h2>⚔️ Open challenges</h2><button type="button" data-act="ranked-challenge">Challenge anyone</button></div>
-      <ul id="challenges"><li class="muted">Loading…</li></ul></section>
+      <ul id="challenges">${window.fireBoxUI.skeleton(2)}</ul></section>
     <div class="cards">
       <section class="card stack">
         <div><h2>🤖 Play the AI</h2><p class="muted">Pick an opponent.</p></div>
@@ -85,7 +85,7 @@ function home(message = "") {
           <i>${b.icon}</i><span><strong>${b.name}</strong><small>${b.note}</small></span></button>`).join("")}</div>
         <div class="row">
           <label>Play as <select id="color"><option value="w">White</option><option value="b">Black</option><option value="r">Random</option></select></label>
-          <label><input type="checkbox" id="coachOn" ${setup.coach ? "checked" : ""}/> AI coach</label>
+          <label><input type="checkbox" role="switch" id="coachOn" ${setup.coach ? "checked" : ""}/> AI coach</label>
         </div>
         <button type="button" class="primary" data-act="start-bot">Start game</button>
       </section>
@@ -98,7 +98,7 @@ function home(message = "") {
             <option value="10+0" selected>10 min</option><option value="15+10">15 min + 10s</option>
             <option value="0+0">No clock</option>
           </select></label>
-          <label><input type="checkbox" id="public" checked /> List publicly</label>
+          <label><input type="checkbox" role="switch" id="public" checked /> List publicly</label>
         </div>
         <button type="button" class="primary" data-act="create">Create game</button>
         <div class="row"><input id="code" maxlength="6" placeholder="Friend's code" autocapitalize="characters" />
@@ -111,7 +111,7 @@ function home(message = "") {
     </div>
     <section class="card lobby">
       <div class="row"><h2>📺 Public games</h2><input id="search" placeholder="Search by username or code" /></div>
-      <ul id="games"><li class="muted">Looking for games…</li></ul>
+      <ul id="games">${window.fireBoxUI.skeleton(2)}</ul>
     </section>`;
 
   leaveChallenges = watchChallenges($("#challenges"));
@@ -565,7 +565,7 @@ function render() {
   }).join("");
   if (live) $("#moves").scrollTop = $("#moves").scrollHeight;
 
-  const button = (act, label, off = false) => `<button type="button" data-act="${act}" ${off ? "disabled" : ""}>${label}</button>`;
+  const button = (act, label, off = false) => `<button type="button" data-act="${act}" ${off ? "disabled" : ""} ${act === "resign" ? 'data-hold="Resign this game?"' : ""}>${act === "resign" ? "🏳 Hold to resign" : label}</button>`;
   let actions = button("back", "◀", ply === 0) + button("forward", "▶", live) + button("flip", "Flip");
   if (s.kind === "bot") {
     if (s.coach && !over) actions += button("hint", "💡 Hint", s.thinking) + button("threats", "⚠ Threats", s.thinking);
@@ -648,8 +648,7 @@ const actions = {
   flip: () => { session.flipped = !session.flipped; render(); },
   hint, threats, analyse, undo,
   resign: () => {
-    if (!confirm("Resign this game?")) return;
-    if (session.kind === "online") return session.room.act({ type: "resign" });
+        if (session.kind === "online") return session.room.act({ type: "resign" });
     botEngine.stop();
     session.resigned = true;
     session.thinking = false;
@@ -661,7 +660,7 @@ const actions = {
   react: (b) => session.room.act({ type: "chat", text: b.dataset.text }),
   "copy-link": () => copy(`${location.origin}${location.pathname}?room=${session.room.code}`, "Invite link"),
   pgn: () => copy(session.game.pgn(), "PGN"),
-  ranked: (_b, code = "") => { leave(); showRanked(view, { toast, code }); },
+  ranked: (_b, code = "", tab) => { leave(); showRanked(view, { toast, code, tab }); },
   "ranked-accept": (b) => actions.ranked(b, b.dataset.code),
   "ranked-challenge": () => { leave(); showRanked(view, { toast, challenge: true }); },
 };
@@ -676,7 +675,11 @@ const theme = document.getElementById("theme");
 const soundBtn = document.getElementById("soundBtn");
 theme.value = document.documentElement.dataset.theme = store("theme") || "ember";
 theme.addEventListener("change", () => { document.documentElement.dataset.theme = theme.value; store("theme", theme.value); });
-const soundLabel = () => (soundBtn.textContent = sound.enabled ? "🔊 Sound" : "🔇 Muted");
+const soundLabel = () => {
+  soundBtn.textContent = sound.enabled ? "🔊 Sound" : "🔇 Sound";
+  soundBtn.setAttribute("role", "switch");
+  soundBtn.setAttribute("aria-checked", String(sound.enabled));
+};
 soundBtn.addEventListener("click", () => { sound.enabled = !sound.enabled; store("sound", sound.enabled ? "on" : "off"); soundLabel(); });
 soundLabel();
 installGradients();
@@ -684,10 +687,10 @@ installGradients();
 const ranked = cleanCode(new URLSearchParams(location.search).get("ranked"));
 const wantsFriends = new URLSearchParams(location.search).has("friends"); // read before home() clears the address
 const invited = cleanCode(new URLSearchParams(location.search).get("room"));
-startNotifier({ canShow: () => !rankedBusy(), onAccept: (code) => actions.ranked(null, code), onRequests: () => actions.ranked(null) });
+startNotifier({ canShow: () => !rankedBusy(), onAccept: (code) => actions.ranked(null, code), onRequests: () => actions.ranked(null, "", "friends") });
 home();
 if (ranked.length === 6) actions.ranked(null, ranked);
-else if (wantsFriends) actions.ranked(null);
+else if (wantsFriends) actions.ranked(null, "", "friends");
 else if (invited.length === 6) {
   // Ask for a username first, then join.
   $("#code").value = invited;

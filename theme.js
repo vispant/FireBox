@@ -5,7 +5,9 @@
   const root = document.documentElement;
   const read = () => { try { return localStorage.getItem(KEY) === "dark" ? "dark" : "light"; } catch { return "light"; } };
   const label = () => document.querySelectorAll("[data-ui-toggle]").forEach((b) => {
-    b.textContent = root.dataset.ui === "dark" ? "☀️ Light" : "🌙 Dark";
+    b.textContent = "🌙 Dark";
+    b.setAttribute("role", "switch");
+    b.setAttribute("aria-checked", String(root.dataset.ui === "dark"));
   });
   const apply = (mode) => { root.dataset.ui = mode; label(); };
   apply(read());

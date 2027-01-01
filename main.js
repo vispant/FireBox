@@ -423,6 +423,7 @@ function renderAuth(mode = "signup") {
     const password = document.getElementById("authPassword").value;
     statusEl.style.color = "#94a3b8";
     statusEl.textContent = mode === "signup" ? "Creating account..." : "Signing in...";
+    const done = window.fireBoxUI.busy(form.querySelector('[type="submit"]'));
     try {
       if (mode === "signup") {
         const name = document.getElementById("authName").value.trim();
@@ -445,6 +446,8 @@ function renderAuth(mode = "signup") {
       statusEl.textContent = err.message || "Something went wrong.";
       if (window.turnstile && turnstileWidgetId != null) window.turnstile.reset(turnstileWidgetId);
       captchaToken = null;
+    } finally {
+      done();
     }
   });
 }
@@ -473,7 +476,19 @@ function renderHub() {
     <h1>FireBox</h1>
     ${currentUser ? profileCard() : ""}
     <p>Pick a game.</p>
-    <div class="game-grid">
+    <div class="game-grid bento">
+      ${webGames
+        .map(
+          (g) => `
+        <button class="game-card" data-action="open-web-game" data-web-id="${g.id}">
+          ${g.thumbnail ? `<img class="card-thumb" src="${g.thumbnail}" alt="" />` : ""}
+          <div class="card-body">
+            <strong>${escapeHtml(g.title)}</strong>
+            <span>${escapeHtml(g.description)}</span>
+          </div>
+        </button>`
+        )
+        .join("")}
       <button class="game-card" data-action="open-camera-games">
         <img class="card-thumb" src="Asset/cards/camera.svg" alt="" />
         <div class="card-body">
@@ -488,18 +503,6 @@ function renderHub() {
           <span>Keyboard, mouse, or touch -- no camera needed.</span>
         </div>
       </button>
-      ${webGames
-        .map(
-          (g) => `
-        <button class="game-card" data-action="open-web-game" data-web-id="${g.id}">
-          ${g.thumbnail ? `<img class="card-thumb" src="${g.thumbnail}" alt="" />` : ""}
-          <div class="card-body">
-            <strong>${escapeHtml(g.title)}</strong>
-            <span>${escapeHtml(g.description)}</span>
-          </div>
-        </button>`
-        )
-        .join("")}
       ${appGames
         .map(
           (g) => `

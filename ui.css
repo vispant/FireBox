@@ -1,0 +1,82 @@
+/* FireBox look: soft "clay" surfaces and small touches of motion. */
+:root { --clay: 0 10px 22px rgba(122, 74, 26, .18), inset 0 -5px 9px rgba(122, 74, 26, .11), inset 0 4px 7px rgba(255, 255, 255, .9); --clay-btn: 0 5px 11px rgba(122, 74, 26, .2), inset 0 -3px 5px rgba(122, 74, 26, .17), inset 0 3px 4px rgba(255, 255, 255, .65); }
+:root[data-ui="dark"] { --clay: 0 10px 22px rgba(0, 0, 0, .34), inset 0 -5px 9px rgba(0, 0, 0, .22), inset 0 3px 6px rgba(255, 255, 255, .13); --clay-btn: 0 5px 11px rgba(0, 0, 0, .32), inset 0 -3px 5px rgba(0, 0, 0, .25), inset 0 2px 4px rgba(255, 255, 255, .18); }
+
+#overlay.solid:not(.ember-theme) .game-card, #overlay .profile-card, body > main .card, body > main .panel { border-radius: 26px; box-shadow: var(--clay); }
+#overlay.solid:not(.ember-theme) :is(button:not(.game-card, .auth-toggle), .auth-form input), body > main button:not(.squares *, .moves button, .fb-tabs button), header button:not(.brand), #modeBtn { border-radius: 18px; box-shadow: var(--clay-btn); }
+#overlay.solid:not(.ember-theme) button:not(:disabled):active, body > main button:not(:disabled, .fb-tabs button):active { transform: translateY(2px) scale(.98); }
+#overlay.solid:not(.ember-theme) .game-card:hover { transform: translateY(-4px); }
+
+/* Hold to confirm: the button fills while it is held. */
+[data-hold] { position: relative; overflow: hidden; isolation: isolate; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+[data-hold]::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgba(239, 68, 68, .45); transform: scaleX(0); transform-origin: left; transition: transform .15s; }
+[data-hold].fb-holding::before { transform: scaleX(1); transition: transform .9s linear; }
+
+/* Button to progress. */
+button.fb-busy { position: relative; overflow: hidden; opacity: 1 !important; cursor: progress; }
+button.fb-busy::after { content: ""; position: absolute; left: 0; bottom: 0; height: 5px; width: 92%; background: #2b1300; opacity: .45; transform-origin: left; animation: fb-progress 7s cubic-bezier(.1, .7, .2, 1) both; }
+@keyframes fb-progress { from { transform: scaleX(0); } }
+
+/* Skeletons, and the gentle handoff to real content. */
+.fb-skel { list-style: none; display: block !important; padding: 10px 0; }
+.fb-skel i { display: block; height: 13px; margin: 7px 0; border-radius: 8px; background: linear-gradient(100deg, rgba(150, 120, 90, .16) 30%, rgba(150, 120, 90, .34) 50%, rgba(150, 120, 90, .16) 70%) 0 0 / 300% 100%; animation: fb-shimmer 1.3s linear infinite; }
+.fb-skel i:last-child { width: 58%; }
+@keyframes fb-shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+.fb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.lobby li:not(.fb-skel), .leaders li:not(.fb-skel) { animation: fb-in .3s ease-out both; }
+@keyframes fb-in { from { opacity: 0; transform: translateY(6px); } }
+
+/* Tabs with a pill that glides to the tapped one. */
+.fb-tabs { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 5px; border-radius: 22px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--clay); }
+.fb-tabs > i { position: absolute; top: 5px; bottom: 5px; left: 5px; width: calc((100% - 10px) / var(--n)); border-radius: 17px; background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: var(--clay-btn); transform: translateX(calc(var(--i) * 100%)); transition: transform .35s cubic-bezier(.3, 1.35, .5, 1); }
+.fb-tabs button { position: relative; min-height: 44px; border: 0; background: none; font-weight: 700; }
+.fb-tabs button[aria-selected="true"] { color: #1a1005; }
+.fb-badge { display: inline-block; min-width: 20px; margin-left: 5px; padding: 0 5px; border-radius: 99px; background: #e5484d; color: #fff; font-size: .75rem; line-height: 20px; }
+
+/* Squashy switches: dark mode, sound and the checkboxes. */
+[data-ui-toggle][role=switch], #soundBtn[role=switch] { padding-right: 62px !important; white-space: nowrap; }
+header [data-ui-toggle][role=switch], #soundBtn { position: relative; }
+/* Chess header: wrap instead of running off narrow screens. */
+header .tools { flex-wrap: wrap; }
+@media (max-width: 480px) {
+  header .tools { width: 100%; gap: 6px; }
+  header .tools label { flex: 1 1 100%; }
+  header .tools button { flex: 1; padding-left: 10px; }
+}
+[role=switch]:is(button)::before, [role=switch]:is(button)::after { content: ""; position: absolute; top: 50%; translate: 0 -50%; }
+[role=switch]:is(button)::before { right: 10px; width: 42px; height: 24px; border-radius: 99px; background: rgba(120, 100, 90, .4); transition: background .25s; }
+[role=switch]:is(button)::after { right: 31px; width: 18px; height: 18px; border-radius: 99px; background: #fff; box-shadow: 0 2px 4px #0005; transition: right .3s cubic-bezier(.3, 1.5, .5, 1); }
+[role=switch][aria-checked="true"]:is(button)::before { background: #ff8a3d; }
+[role=switch][aria-checked="true"]:is(button)::after { right: 13px; }
+[role=switch].fb-squash:is(button)::after { animation: fb-squash .35s ease-out; }
+input[type=checkbox][role=switch] { appearance: none; -webkit-appearance: none; position: relative; width: 42px; height: 24px; margin: 0 6px 0 0; padding: 0; border: 0; border-radius: 99px; background: rgba(120, 100, 90, .4); vertical-align: middle; cursor: pointer; transition: background .25s; }
+input[type=checkbox][role=switch]::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 99px; background: #fff; box-shadow: 0 2px 4px #0005; transition: left .3s cubic-bezier(.3, 1.5, .5, 1); }
+input[type=checkbox][role=switch]:checked { background: #ff8a3d; }
+input[type=checkbox][role=switch]:checked::after { left: 21px; }
+input[type=checkbox][role=switch].fb-squash::after { animation: fb-squash .35s ease-out; }
+@keyframes fb-squash { 35% { width: 26px; scale: 1 .78; } 70% { scale: .92 1.08; } }
+
+/* Home page bento grid. */
+#overlay .game-grid.bento { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: auto; max-width: 980px; gap: 16px; }
+#overlay .game-grid.bento .game-card { display: flex; flex-direction: column; width: 100%; }
+#overlay .game-grid.bento [data-web-id="firebox-chess"] { grid-column: span 2; grid-row: span 2; }
+#overlay .game-grid.bento [data-web-id="firebox-chess"] .card-thumb { flex: 1 1 0; min-height: 220px; width: 100%; aspect-ratio: auto; object-fit: cover; }
+#overlay .game-grid.bento [data-web-id="firebox-chess"] strong { font-size: 1.5rem; }
+#overlay .game-grid.bento [data-action="open-camera-games"] { grid-column: span 2; flex-direction: row; }
+#overlay .game-grid.bento [data-action="open-camera-games"] .card-thumb { width: 45%; height: auto; aspect-ratio: auto; align-self: stretch; object-fit: cover; }
+@media (max-width: 700px) {
+  #overlay .game-grid.bento { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 420px; gap: 12px; }
+  #overlay .game-grid.bento [data-web-id="firebox-chess"] { grid-row: span 1; }
+  #overlay .game-grid.bento [data-web-id="firebox-chess"] .card-thumb { flex: none; min-height: 0; height: 130px; }
+  #overlay .game-grid.bento .game-card .card-thumb { width: 100%; }
+  #overlay .game-grid.bento [data-action="open-camera-games"] .card-thumb { width: 108px; flex: none; }
+  #overlay .game-grid.bento .game-card .card-body { padding: 10px 12px; text-align: left; }
+  #overlay .game-grid.bento :is([data-action="open-normal-games"], [data-app-id]) .card-thumb { height: 84px; flex: none; }
+  #overlay .game-grid.bento .game-card strong { font-size: .98rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fb-skel i, .lobby li, .leaders li, [role=switch]::after, button.fb-busy::after { animation: none !important; }
+  .fb-tabs > i, [role=switch]::after, [role=switch]::before { transition: none !important; }
+  #overlay.solid:not(.ember-theme) .game-card:hover, button:active { transform: none !important; }
+}
