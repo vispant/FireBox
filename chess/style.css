@@ -198,3 +198,5 @@ a.button.primary { background: linear-gradient(135deg, var(--accent), var(--acce
 .challenges { margin: 0 0 16px; }
 .challenges .row, .lobby li { flex-wrap: wrap; justify-content: space-between; }
 .ranked .lobby { margin-top: 0; }
+#friends form { margin-top: 8px; }
+.lobby li .row { flex: none; }
