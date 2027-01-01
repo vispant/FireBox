@@ -200,3 +200,15 @@ a.button.primary { background: linear-gradient(135deg, var(--accent), var(--acce
 .ranked .lobby { margin-top: 0; }
 #friends form { margin-top: 8px; }
 .lobby li .row { flex: none; }
+
+/* ---------------- Turn banner ---------------- */
+.turnbar { position: sticky; top: 0; z-index: 6; margin-bottom: 4px; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel); text-align: center; font-weight: 800; font-size: 1.05rem; }
+.turnbar.mine { background: linear-gradient(135deg, var(--accent), var(--accent2)); border-color: transparent; color: #1a1005; }
+.turnbar.low { background: var(--bad); border-color: transparent; color: #fff; }
+.turnbar:empty { display: none; }
+/* Phones: give the board the room the settings take while a game is on. */
+@media (max-width: 860px), (max-height: 560px) {
+  body.in-game header { padding: 4px 12px; }
+  body.in-game header .tools { display: none; }
+  body.in-game main { padding-top: 8px; }
+}
