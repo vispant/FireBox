@@ -3,6 +3,7 @@ import { Board } from "./board.js";
 import { installGradients, pieceSvg } from "./pieces.js";
 import { sound, playMoveSound, playEndSound, playChatSound } from "./sound.js";
 import { GRADES, review, reasons, openingTip, openingName, san, uci } from "./coach.js";
+import { startSession, endSession } from "./sessions.js";
 import { Room, newCode, cleanCode, watchLobby, buildGame, outcome, CLAIM_AFTER } from "./online.js";
 
 const BOTS = [
@@ -50,6 +51,7 @@ function toast(text) {
 
 // ---------------- Home ----------------
 function leave() {
+  endSession();
   session?.room?.close();
   clearInterval(session?.ticker);
   session = null;
@@ -137,6 +139,7 @@ function resume() {
   gameScreen(data.kind === "bot" ? { kind: "bot", bot, color: data.color, coach: data.coach } : { kind: "local" });
   try { for (const m of data.moves) session.game.move(m); } catch { store("saved", "null"); return home(); }
   session.flipped = session.kind === "bot" ? data.color === "b" : session.game.turn() === "b";
+  startSession(data.kind === "bot" ? "ai" : "local");
   render();
   prepare();
 }
@@ -184,12 +187,14 @@ function startBot() {
   const color = setup.color === "r" ? (Math.random() < 0.5 ? "w" : "b") : setup.color;
   gameScreen({ kind: "bot", bot: BOTS.find((b) => b.id === setup.bot), color, coach: setup.coach });
   session.flipped = color === "b";
+  startSession("ai");
   render();
   prepare();
 }
 
 function startLocal() {
   gameScreen({ kind: "local" });
+  startSession("local");
   render();
 }
 
@@ -227,6 +232,8 @@ async function startOnline(code, create) {
 function syncOnline(info) {
   const s = session, st = s.room.state;
   if (!st) return;
+  // One entry per game, including each rematch.
+  if (s.logged !== st.gameNo) { s.logged = st.gameNo; startSession("online"); }
   const before = s.game.history();
   const same = before.length === st.moves.length && before.every((m, i) => m === st.moves[i]);
   if (!same) {
@@ -528,6 +535,7 @@ function render() {
   $("#status").textContent = over ? "Game over" : status;
   $("#opening").textContent = opening;
   const winner = /^(White|Black) wins/.exec(result)?.[1]?.[0].toLowerCase();
+  if (over) endSession();
   if (over && !s.celebrated) {
     s.celebrated = true;
     const me = s.kind === "online" ? s.room.myColor : s.color;

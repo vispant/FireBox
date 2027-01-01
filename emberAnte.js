@@ -3,7 +3,7 @@
 // Not a canvas game: it doesn't use the shared reset/update/draw loop at
 // all. Instead it's a self-contained DOM app (same idea as a shop screen,
 // just for its whole lifetime) mounted into #overlay by main.js's
-// playAppGame(), mirroring how Sovereign Chess takes over #overlay with an
+// playAppGame(), mirroring how web games take over #overlay with an
 // iframe. See mount() at the bottom.
 
 const SAVE_KEY = "fireBox.emberAnte.save.v1";
