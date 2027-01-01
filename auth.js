@@ -9,7 +9,7 @@ export async function signUp({ email, password, name, captchaToken, country }) {
     password,
     options: {
       captchaToken,
-      data: { name },
+      data: { name, country: country || null },
     },
   });
   if (error) throw error;
