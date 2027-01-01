@@ -180,3 +180,18 @@ button.primary:hover { filter: brightness(1.08); }
   .boardcol { width: calc(100dvh - 130px); min-width: 220px; max-width: none; }
   .player { min-height: 30px; padding: 2px; }
 }
+
+/* ---------------- Ranked ---------------- */
+.ranked-cta { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; border: 2px solid var(--accent); }
+.ranked-cta p { margin: 0; }
+.ranked { max-width: 560px; margin: 0 auto; }
+.ranked h1 { text-align: center; margin: 0; }
+.ranked .card p:first-child { margin-top: 0; }
+a.button { display: inline-block; text-decoration: none; padding: 10px 14px; border-radius: 10px; }
+a.button.primary { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #1a1005; font-weight: 700; }
+#joinForm { margin-top: 10px; }
+.leaders { list-style: none; padding: 0; margin: 10px 0 0; }
+.leaders li { display: flex; gap: 10px; align-items: baseline; padding: 8px 6px; border-top: 1px solid var(--line); }
+.leaders li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.leaders li small { color: var(--muted); }
+.leaders li.me { background: var(--sel); border-radius: 8px; }
