@@ -4,7 +4,8 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <title>FireBox</title>
-<link rel="stylesheet" href="style.css?v=35" />
+<script src="theme.js?v=1"></script>
+<link rel="stylesheet" href="style.css?v=36" />
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 <!-- Three.js's examples/jsm addon modules (used by novaStrike.js for bloom
      post-processing) import the bare specifier "three" internally, which
@@ -41,6 +42,8 @@
       <h1>FireBox</h1>
       <p id="status">Loading camera + pose model...</p>
     </div>
+
+    <button type="button" id="modeBtn" data-ui-toggle></button>
 
     <div id="errorBanner" class="hidden"></div>
   </div>
