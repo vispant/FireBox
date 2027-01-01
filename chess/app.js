@@ -4,6 +4,7 @@ import { installGradients, pieceSvg } from "./pieces.js";
 import { sound, playMoveSound, playEndSound, playChatSound } from "./sound.js";
 import { GRADES, review, reasons, openingTip, openingName, san, uci } from "./coach.js";
 import { startSession, endSession } from "./sessions.js";
+import { showRanked, stopRanked } from "./ranked.js?v=1";
 import { Room, newCode, cleanCode, watchLobby, buildGame, outcome, CLAIM_AFTER } from "./online.js";
 
 const BOTS = [
@@ -51,6 +52,7 @@ function toast(text) {
 
 // ---------------- Home ----------------
 function leave() {
+  stopRanked();
   endSession();
   session?.room?.close();
   clearInterval(session?.ticker);
@@ -68,6 +70,8 @@ function home(message = "") {
     <div class="hero"><h1>Your move.</h1><p>Play the AI, learn with a coach, or invite friends to play and watch.</p></div>
     ${message ? `<p class="error">${esc(message)}</p>` : ""}
     ${saved() ? `<section class="card resume"><span>You have an unfinished game.</span><button type="button" class="primary" data-act="resume">Resume game</button></section>` : ""}
+    <section class="card ranked-cta"><div><h2>🏆 Ranked chess</h2><p class="muted">60 seconds a move. Earn points and climb the global ranking.</p></div>
+      <button type="button" class="primary" data-act="ranked">Play ranked</button></section>
     <div class="cards">
       <section class="card stack">
         <div><h2>🤖 Play the AI</h2><p class="muted">Pick an opponent.</p></div>
@@ -649,6 +653,7 @@ const actions = {
   react: (b) => session.room.act({ type: "chat", text: b.dataset.text }),
   "copy-link": () => copy(`${location.origin}${location.pathname}?room=${session.room.code}`, "Invite link"),
   pgn: () => copy(session.game.pgn(), "PGN"),
+  ranked: (_b, code = "") => { leave(); showRanked(view, { toast, code }); },
 };
 
 document.addEventListener("click", (e) => {
@@ -666,9 +671,11 @@ soundBtn.addEventListener("click", () => { sound.enabled = !sound.enabled; store
 soundLabel();
 installGradients();
 
+const ranked = cleanCode(new URLSearchParams(location.search).get("ranked"));
 const invited = cleanCode(new URLSearchParams(location.search).get("room"));
 home();
-if (invited.length === 6) {
+if (ranked.length === 6) actions.ranked(null, ranked);
+else if (invited.length === 6) {
   // Ask for a username first, then join.
   $("#code").value = invited;
   if (store("name")) startOnline(invited, false);
