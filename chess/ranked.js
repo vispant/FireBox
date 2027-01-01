@@ -2,7 +2,7 @@
 // The "chess" Edge Function is the referee; this file only shows what it says.
 import { Board } from "./board.js";
 import { sound, playMoveSound, playEndSound } from "./sound.js";
-import { startSession, endSession } from "./sessions.js";
+import { startSession, endSession } from "./sessions.js?v=2";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "../config.js?v=1";
 
 const REASONS = { checkmate: "checkmate", timeout: "time ran out", resigned: "resignation" };

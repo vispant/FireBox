@@ -4,7 +4,7 @@ import { startNotifier } from "./notify.js?v=1";
 
 const menu = () => {
   const overlay = document.getElementById("overlay");
-  return !!overlay && !overlay.classList.contains("hidden") && !document.querySelector('iframe[src*="chess/"]');
+  return !!overlay && !overlay.classList.contains("hidden") && !document.querySelector('iframe[src*="chess/"], iframe[src*="ludo/"]');
 };
 const go = (query) => (location.href = `chess/index.html${query}`);
 

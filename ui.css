@@ -64,12 +64,20 @@ input[type=checkbox][role=switch].fb-squash::after { animation: fb-squash .35s e
 #overlay .game-grid.bento [data-web-id="firebox-chess"] strong { font-size: 1.5rem; }
 #overlay .game-grid.bento [data-action="open-camera-games"] { grid-column: span 2; flex-direction: row; }
 #overlay .game-grid.bento [data-action="open-camera-games"] .card-thumb { width: 45%; height: auto; aspect-ratio: auto; align-self: stretch; object-fit: cover; }
+/* Ludo sits beside Chess as a wide tile; Camera Games then takes the bottom row. */
+#overlay .game-grid.bento [data-web-id="firebox-ludo"] { grid-column: span 2; flex-direction: row; }
+#overlay .game-grid.bento [data-web-id="firebox-ludo"] .card-thumb { width: 45%; height: auto; aspect-ratio: auto; align-self: stretch; object-fit: cover; }
+#overlay .game-grid.bento:has([data-web-id="firebox-ludo"]) [data-action="open-camera-games"] { grid-column: 1 / -1; order: 2; }
+#overlay .game-grid.bento:has([data-web-id="firebox-ludo"]) [data-action="open-camera-games"] .card-thumb { width: 220px; flex: none; }
+
 @media (max-width: 700px) {
   #overlay .game-grid.bento { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 420px; gap: 12px; }
   #overlay .game-grid.bento [data-web-id="firebox-chess"] { grid-row: span 1; }
   #overlay .game-grid.bento [data-web-id="firebox-chess"] .card-thumb { flex: none; min-height: 0; height: 130px; }
   #overlay .game-grid.bento .game-card .card-thumb { width: 100%; }
   #overlay .game-grid.bento [data-action="open-camera-games"] .card-thumb { width: 108px; flex: none; }
+  #overlay .game-grid.bento [data-web-id="firebox-ludo"] .card-thumb { width: 108px; flex: none; }
+  #overlay .game-grid.bento:has([data-web-id="firebox-ludo"]) [data-action="open-camera-games"] .card-thumb { width: 108px; }
   #overlay .game-grid.bento .game-card .card-body { padding: 10px 12px; text-align: left; }
   #overlay .game-grid.bento :is([data-action="open-normal-games"], [data-app-id]) .card-thumb { height: 84px; flex: none; }
   #overlay .game-grid.bento .game-card strong { font-size: .98rem; }

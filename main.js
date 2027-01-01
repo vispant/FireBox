@@ -164,6 +164,13 @@ const webGames = [
     thumbnail: "Asset/firebox_chess_Thumbnail.png",
     url: "chess/index.html",
   },
+  {
+    id: "firebox-ludo",
+    title: "FireBox Ludo",
+    description: "Race your four tokens home against the computer or friends.",
+    thumbnail: "Asset/cards/ludo.svg",
+    url: "ludo/index.html",
+  },
 ];
 
 // Built-in apps that, like webGames, mount their own DOM/CSS UI directly
@@ -526,8 +533,8 @@ function playWebGame(id) {
   const webGame = webGames.find((g) => g.id === id);
   if (!webGame) return;
   activeGame = null;
-  // FireBox Chess records its own games, so don't count the visit twice.
-  if (webGame.id !== "firebox-chess") beginGameSession(webGame.id);
+  // FireBox Chess and Ludo record their own games, so don't count the visit twice.
+  if (!["firebox-chess", "firebox-ludo"].includes(webGame.id)) beginGameSession(webGame.id);
   else endGameSession();
   setScreen("menu");
   overlay.classList.remove("hidden");

@@ -3,8 +3,8 @@ import { Board } from "./board.js";
 import { installGradients, pieceSvg } from "./pieces.js";
 import { sound, playMoveSound, playEndSound, playChatSound } from "./sound.js";
 import { GRADES, review, reasons, openingTip, openingName, san, uci } from "./coach.js";
-import { startSession, endSession } from "./sessions.js";
-import { showRanked, stopRanked, watchChallenges, rankedBusy } from "./ranked.js?v=5";
+import { startSession, endSession } from "./sessions.js?v=2";
+import { showRanked, stopRanked, watchChallenges, rankedBusy } from "./ranked.js?v=6";
 import { startNotifier } from "./notify.js?v=1";
 import { Room, newCode, cleanCode, watchLobby, buildGame, outcome, CLAIM_AFTER } from "./online.js";
 
