@@ -12,7 +12,7 @@ function guestId() {
 }
 
 // mode: "ai" | "online" | "local". Logging must never get in the way of play.
-export function startSession(mode) {
+export function startSession(mode, game = "firebox-chess") {
   endSession();
   const entry = (current = { startedAt: Date.now(), id: null });
   entry.ready = (async () => {
@@ -23,7 +23,7 @@ export function startSession(mode) {
       .insert({
         user_id: auth?.session?.user?.id ?? null,
         guest_id: guestId(),
-        game_id: `firebox-chess-${mode}`,
+        game_id: `${game}-${mode}`,
         started_at: new Date(entry.startedAt).toISOString(),
       })
       .select("id")
