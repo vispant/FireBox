@@ -266,6 +266,9 @@ export class Room {
     if (!this.isHost) return;
     if (msg.t === "hello") this.commit();
     else if (msg.t === "action" && !this.seen.has(msg.nonce)) {
+      // A newcomer's action can arrive before we see them in the room. Leave it
+      // unhandled so their automatic retry is accepted.
+      if (!this.members.some((m) => m.id === from)) return;
       this.seen.add(msg.nonce);
       this.apply(from, msg.action, msg.nonce);
     } else if (msg.t === "action") this.commit(); // a retry: send the state again
