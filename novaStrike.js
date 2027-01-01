@@ -973,7 +973,7 @@ export function createNovaStrikeGame({ canvas, threeCanvas, fxCanvas, fxCtx }) {
   return {
     id: "nova-strike",
     title: "Nova Strike",
-    thumbnail: null,
+    thumbnail: "Asset/cards/nova.svg",
     description: "A 3D first-person arena shooter. Move and look to line up threats — your blaster handles the rest. Mouse-look (click to aim) or touch.",
     reset,
     update,
